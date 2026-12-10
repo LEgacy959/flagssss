@@ -1,5 +1,5 @@
-import { Continent, COUNTRIES, CONTINENTS, Country, COUNTRY_BY_ISO, SIMILAR_ISO, similarTo } from '../data/countries';
-import { Difficulty } from './storage';
+import { Continent, COUNTRIES, CONTINENTS, Country, COUNTRY_BY_ISO, SIMILAR_ISO, similarTo } from '../data/countries.ts';
+import type { Difficulty } from './storage.ts';
 
 export type ModeId =
   | 'world'
