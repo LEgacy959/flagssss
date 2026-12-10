@@ -17,7 +17,7 @@ export interface GameConfig {
   continent?: Continent;
   duration?: 60 | 120;
   includeTerritories: boolean;
-  /** Zusätzliche feste Fragenliste (Daily, Fehler-Training) */
+  /** Optionale feste Fragenliste für Trainingsrunden. */
   fixedIsos?: string[];
   daily?: string;
 }
@@ -69,6 +69,29 @@ export interface Rules {
   exact: boolean;
   perQuestionTime: number | null;
   levels: boolean;
+}
+
+export function isTimeExpired(timeLimit: number | null, endAt: number, now: number): boolean {
+  return timeLimit !== null && now >= endAt;
+}
+
+export function shouldFinishRound(input: {
+  nextIndex: number;
+  total: number | null;
+  lives: number;
+  timeLimit: number | null;
+  endAt: number;
+  now: number;
+}): boolean {
+  return input.lives <= 0 || isTimeExpired(input.timeLimit, input.endAt, input.now) || (input.total !== null && input.nextIndex >= input.total);
+}
+
+export function canSubmitAnswer(state: { phase: 'ask' | 'feedback' | 'done'; locked: boolean; finished: boolean }): boolean {
+  return state.phase === 'ask' && !state.locked && !state.finished;
+}
+
+export function canAdvanceQuestion(state: { phase: 'ask' | 'feedback' | 'done'; finished: boolean }): boolean {
+  return state.phase === 'feedback' && !state.finished;
 }
 
 export function rulesFor(c: GameConfig): Rules {
@@ -200,12 +223,17 @@ export function buildOptions(answer: Country, all: Country[], expertSimilar: boo
 export function buildFixedQuestions(c: GameConfig, rules: Rules): Question[] {
   const rnd = c.mode === 'daily' ? mulberry32(seedFromString(c.daily ?? 'daily')) : Math.random;
   let countries: Country[];
-  if (c.fixedIsos) countries = c.fixedIsos.map((i) => COUNTRY_BY_ISO[i]).filter(Boolean);
-  else {
-    const pool = poolFor(c);
-    // Daily: stabile Reihenfolge, unabhängig von Gerät
-    const base = c.mode === 'daily' ? [...pool].sort((a, b) => a.iso.localeCompare(b.iso)) : pool;
+  if (c.mode === 'daily') {
+    const base = COUNTRIES.filter((country) => !country.territory).sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
     countries = shuffle(base, rnd).slice(0, rules.maxQuestions ?? base.length);
+  } else if (c.fixedIsos) {
+    const eligible = new Set(
+      COUNTRIES.filter((country) => (c.includeTerritories || !country.territory) && (!c.continent || country.continent === c.continent)).map((country) => country.iso),
+    );
+    countries = [...new Set(c.fixedIsos)].map((iso) => COUNTRY_BY_ISO[iso]).filter((country): country is Country => !!country && eligible.has(country.iso));
+  } else {
+    const pool = poolFor(c);
+    countries = shuffle(pool, rnd).slice(0, rules.maxQuestions ?? pool.length);
   }
   const pool = poolFor({ ...c, mode: c.mode === 'daily' ? 'daily' : c.mode });
   return countries.map((country) => ({
@@ -216,17 +244,18 @@ export function buildFixedQuestions(c: GameConfig, rules: Rules): Question[] {
 
 /** Lazy-Generator für Endless / Time Attack / Survival – keine Duplikate, bis der Pool erschöpft ist. */
 export class QuestionStream {
-  private queue: Country[] = [];
   private used = new Set<string>();
   private lastIso = '';
   constructor(private cfg: GameConfig, private rules: Rules) {}
 
-  next(level = 1): Question {
+  next(level = 1): Question | null {
     const pool = poolFor(this.cfg, level);
+    if (pool.length === 0) return null;
     let candidates = pool.filter((c) => !this.used.has(c.iso));
     if (candidates.length === 0) {
       this.used.clear();
       candidates = pool.filter((c) => c.iso !== this.lastIso);
+      if (candidates.length === 0) candidates = pool;
     }
     // Survival: höhere Level bevorzugen ähnliche Flaggen
     if (this.rules.levels && level >= 7) {
