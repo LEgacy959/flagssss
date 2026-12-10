@@ -3,7 +3,13 @@ import { ReactNode } from 'react';
 
 export function Progress({ value, className = '', color = 'from-neon-violet to-neon-cyan' }: { value: number; className?: string; color?: string }) {
   return (
-    <div className={`h-2.5 overflow-hidden rounded-full bg-white/10 ${className}`} role="progressbar" aria-valuenow={Math.round(value * 100)}>
+    <div
+      className={`h-2.5 overflow-hidden rounded-full bg-white/10 ${className}`}
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(Math.max(0, Math.min(1, value)) * 100)}
+    >
       <motion.div
         className={`h-full rounded-full bg-gradient-to-r ${color}`}
         initial={false}
