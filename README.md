@@ -14,6 +14,14 @@ npm install
 npm run dev
 ```
 
+## Tests
+
+```bash
+npm test
+```
+
+The tests cover country/flag data integrity, question generation and daily challenge consistency, and recovery of locally stored profiles.
+
 ## Production
 
 ```bash
