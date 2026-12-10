@@ -55,7 +55,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const recordRun = useCallback(
     (input: RunInput): RunResult => {
       const p = structuredClone(store.profile);
-      const { config, answers } = input;
+      const { config } = input;
+      const answers = input.answers.filter((answer) => COUNTRY_BY_ISO[answer.iso] && Number.isFinite(answer.time) && answer.time >= 0);
       const correct = answers.filter((a) => a.correct).length;
       const wrong = answers.length - correct;
       const avgTime = answers.length ? answers.reduce((s, a) => s + a.time, 0) / answers.length : 0;
@@ -86,6 +87,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       p.totals.wrong += wrong;
       p.totals.bestStreak = Math.max(p.totals.bestStreak, input.bestCombo);
       p.totals.bestScore = Math.max(p.totals.bestScore, input.score);
+
+      const modeStats = (p.perMode[config.mode] ??= { runs: 0, questions: 0, correct: 0, wrong: 0, bestScore: 0 });
+      modeStats.runs += 1;
+      modeStats.questions += answers.length;
+      modeStats.correct += correct;
+      modeStats.wrong += wrong;
+      modeStats.bestScore = Math.max(modeStats.bestScore, input.score);
 
       const key = modeKey(config);
       const newBest = input.score > (p.bests[key] ?? 0);
