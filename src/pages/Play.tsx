@@ -81,16 +81,20 @@ export default function Play() {
 
   return (
     <div className="space-y-8">
-      <header>
+      <header className="max-w-3xl">
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Dein nächstes Spiel</p>
         <h1 className="h-title">
           Spiel <span className="text-gradient">starten</span>
         </h1>
-        <p className="mt-2 text-slate-400">Wähle Schwierigkeit, Einstellungen und einen Modus.</p>
+        <p className="mt-2 leading-relaxed text-slate-400">Stelle deine Runde zusammen oder spring direkt in einen Modus. Schwierigkeit und Gebiete kannst du jederzeit anpassen.</p>
       </header>
 
-      <section className="card space-y-5">
+      <section className="card space-y-5 border-white/10">
         <div>
-          <h2 className="mb-3 font-display text-lg font-semibold text-white">Schwierigkeit</h2>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-semibold text-white">Schwierigkeit</h2>
+            <span className="text-xs text-slate-500">Gilt für neue Runden</span>
+          </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="radiogroup" aria-label="Schwierigkeit">
             {DIFFICULTIES.map((d) => {
               const active = d.id === difficulty;
@@ -102,7 +106,7 @@ export default function Play() {
                   aria-checked={active}
                   onClick={() => pickDifficulty(d.id)}
                   className={`rounded-xl border p-3 text-left transition ${
-                    active ? 'border-neon-violet bg-neon-violet/20' : 'border-white/10 bg-white/5 hover:bg-white/10'
+                    active ? 'border-indigo-200/30 bg-indigo-200/[0.08] shadow-inner shadow-indigo-200/[0.03]' : 'border-white/[0.08] bg-white/[0.025] hover:border-white/15 hover:bg-white/[0.05]'
                   }`}
                 >
                   <div className="flex items-center justify-between font-semibold text-white">
@@ -116,9 +120,9 @@ export default function Play() {
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center justify-between gap-4">
+        <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4">
           <span className="flex items-center gap-3">
-            <Flag size={20} className="text-neon-cyan" />
+            <Flag size={20} className="shrink-0 text-sky-200" />
             <span>
               <span className="block font-semibold text-white">Gebiete einbeziehen</span>
               <span className="block text-xs text-slate-400">Auch Territorien ohne volle Souveränität (nicht in der Daily Challenge).</span>
@@ -128,22 +132,27 @@ export default function Play() {
         </label>
       </section>
 
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {MODES.map((m) => (
-          <article key={m.id} className="card flex flex-col">
-            <div className="mb-3 grid h-12 w-12 place-items-center rounded-xl bg-gradient-to-br from-neon-violet/30 to-neon-cyan/20 text-neon-cyan">
+      <section aria-label="Spielmodi" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {MODES.map((m, index) => (
+          <article key={m.id} className={`card card-interactive group flex min-h-60 flex-col ${m.id === 'daily' ? 'border-indigo-200/15 bg-indigo-200/[0.025]' : ''}`}>
+            <div className="mb-4 flex items-center justify-between">
+              <div className="grid h-12 w-12 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.035] text-sky-100">
               <ModeIcon name={m.icon} size={24} />
+              </div>
+              <span className="text-xs font-medium tabular-nums text-slate-600">{String(index + 1).padStart(2, '0')}</span>
             </div>
             <h3 className="font-display text-lg font-semibold text-white">{m.title}</h3>
-            <p className="mt-1 flex-1 text-sm text-slate-400">{m.desc}</p>
+            <p className="mt-1 flex-1 text-sm leading-relaxed text-slate-400">{m.desc}</p>
             {renderExtra(m.id)}
           </article>
         ))}
       </section>
 
-      <section className="card flex flex-wrap items-center justify-between gap-4">
+      <section className="card flex flex-wrap items-center justify-between gap-4 border-white/[0.07]">
         <div className="flex items-center gap-3">
-          <Dumbbell size={22} className="text-neon-cyan" />
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-sky-100">
+            <Dumbbell size={20} />
+          </span>
           <div>
             <h2 className="font-display text-lg font-semibold text-white">Fehler-Training</h2>
             <p className="text-sm text-slate-400">

@@ -68,22 +68,25 @@ export default function Ranking() {
   }, [profile.history, tab, continent]);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-4xl space-y-6">
       <header>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Deine Ergebnisse</p>
         <h1 className="h-title">Bestenliste</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
           Nur lokal: Es werden ausschließlich Runden aus dem Verlauf dieses Geräts gezählt (die letzten {profile.history.length} gespeicherten, maximal 300).
         </p>
       </header>
 
-      <div className="flex flex-wrap gap-2" role="tablist">
+      <div className="flex flex-wrap gap-1 rounded-2xl border border-white/[0.07] bg-ink-900/70 p-1.5" role="tablist" aria-label="Ranglistenzeitraum">
         {TABS.map((t) => (
           <button
             key={t.id}
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={tab === t.id ? 'btn btn-primary' : 'btn btn-ghost'}
+            className={`min-h-10 rounded-xl px-4 py-2 text-sm font-medium transition ${
+              tab === t.id ? 'bg-white/[0.09] text-white shadow-sm' : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
+            }`}
           >
             {t.label}
           </button>
@@ -91,9 +94,9 @@ export default function Ranking() {
       </div>
 
       {tab === 'continent' && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2" aria-label="Kontinent auswählen">
           {CONTINENTS.map((c) => (
-            <button key={c.id} onClick={() => setContinent(c.id)} aria-pressed={continent === c.id} className={`chip ${continent === c.id ? 'ring-1 ring-neon-cyan text-white' : ''}`}>
+            <button key={c.id} onClick={() => setContinent(c.id)} aria-pressed={continent === c.id} className={`chip min-h-10 px-4 transition ${continent === c.id ? 'border-sky-200/20 bg-sky-100/[0.07] text-white' : 'hover:bg-white/[0.07]'}`}>
               {c.de}
             </button>
           ))}
@@ -112,17 +115,19 @@ export default function Ranking() {
           }
         />
       ) : (
-        <ol className="space-y-2">
+        <ol className="space-y-2" aria-label="Lokale Rangliste">
           {rows.map((r, i) => {
             const me = r.player === profile.name;
             return (
-              <li key={r.player} className={`card flex items-center gap-4 ${me ? 'ring-1 ring-neon-cyan/60' : ''}`}>
-                <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/5 font-display font-bold text-white">
+              <li key={r.player} className={`card card-interactive flex items-center gap-3 sm:gap-4 ${me ? 'border-sky-200/20 bg-sky-100/[0.025]' : ''}`}>
+                <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.06] font-display font-bold ${
+                  i === 0 ? 'bg-amber-100/[0.06] text-amber-100' : 'bg-white/[0.03] text-slate-300'
+                }`}>
                   {i === 0 ? <Crown size={20} className="text-amber-300" /> : i < 3 ? <Medal size={20} className="text-slate-300" /> : i + 1}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold text-white">
-                    {r.player} {me && <span className="text-xs text-neon-cyan">(Du)</span>}
+                    {r.player} {me && <span className="text-xs text-sky-200">(Du)</span>}
                   </div>
                   <div className="text-xs text-slate-400">
                     {r.runs} {r.runs === 1 ? 'Runde' : 'Runden'} · {Math.round(r.accuracy * 100)} % richtig · Σ {r.total.toLocaleString('de-DE')}

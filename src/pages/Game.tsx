@@ -14,6 +14,7 @@ import {
   modeLabel,
   Question,
   QuestionStream,
+  modeKey,
   rulesFor,
   scoreFor,
   shouldFinishRound,
@@ -53,7 +54,7 @@ export default function Game() {
 
 function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void }) {
   const navigate = useNavigate();
-  const { settings, recordRun } = useStore();
+  const { settings, recordRun, store } = useStore();
   const rules = useMemo(() => rulesFor(config), [config]);
   const [, force] = useReducer((x: number) => x + 1, 0);
 
@@ -79,6 +80,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     lives: rules.lives,
     hintsUsed: 0,
     qStart: Date.now(),
+    startedAt: Date.now(),
     endAt: rules.timeLimit ? Date.now() + rules.timeLimit * 1000 : 0,
     answers: [] as AnswerLog[],
     locked: false,
@@ -273,6 +275,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const hintsLeft = rules.hints - s.hintsUsed;
   const country = q.country;
   const name = settings.lang === 'de' ? country.de : country.en;
+  const correctCount = s.answers.filter((answer) => answer.correct).length;
+  const accuracy = s.answers.length ? Math.round((correctCount / s.answers.length) * 100) : 0;
+  const elapsed = Math.max(0, Math.round((Date.now() - g.current.startedAt) / 1000));
+  const durationLabel = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
+  const personalBest = Math.max(store.profile.bests[modeKey(config)] ?? 0, s.score);
   const hintLines: string[] = [];
   if (s.hintsUsed >= 1) {
     const c = CONTINENTS.find((x) => x.id === country.continent);
@@ -300,55 +307,69 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   };
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="mx-auto flex max-w-4xl flex-col gap-4 sm:gap-5">
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-ink-800/55 px-4 py-3 sm:px-5">
         <div className="min-w-0">
-          <div className="truncate font-display text-lg font-bold text-white">{modeLabel(config)}</div>
-          <div className="text-xs text-slate-400">
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">Aktuelle Runde</div>
+          <div className="truncate font-display text-lg font-semibold text-white">{modeLabel(config)}</div>
+          <div className="mt-0.5 text-xs text-slate-400">
             {total ? `Frage ${Math.min(s.index + 1, total)} / ${total}` : `Frage ${s.index + 1}`}
             {rules.levels && ` · Level ${1 + Math.floor(s.answers.length / 4)}`}
           </div>
         </div>
-        <button onClick={quit} className="btn-ghost text-sm" aria-label="Spiel beenden">
+        <button onClick={quit} className="btn-ghost shrink-0 text-sm" aria-label="Spiel beenden">
           <LogOut size={16} /> Beenden
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="chip" title="Punkte">
-          <Trophy size={14} className="text-neon-cyan" /> {s.score}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <span className="chip min-h-12 justify-start rounded-xl px-3 sm:px-4" title="Punkte">
+          <Trophy size={16} className="text-sky-200" /> <span className="text-slate-400">Punkte</span><strong className="ml-auto tabular-nums text-white">{s.score.toLocaleString('de-DE')}</strong>
         </span>
-        <span className={`chip ${s.combo >= 3 ? 'text-orange-300' : ''}`} title="Combo">
-          <Flame size={14} /> x{s.combo}
+        <span className={`chip min-h-12 justify-start rounded-xl px-3 sm:px-4 ${s.combo >= 3 ? 'text-orange-200' : ''}`} title="Combo">
+          <Flame size={16} /> <span className="text-slate-400">Combo</span><strong className="ml-auto tabular-nums text-white">x{s.combo}</strong>
         </span>
         {Number.isFinite(s.lives) && (
-          <span className="chip text-rose-300" title="Leben">
+          <span className="chip min-h-12 justify-start rounded-xl px-3 sm:px-4 text-rose-200" title="Leben">
             {Array.from({ length: Math.max(0, s.lives) }, (_, i) => (
               <Heart key={i} size={14} fill="currentColor" />
             ))}
             {s.lives <= 0 && <Heart size={14} />}
+            <span className="ml-auto text-xs text-slate-400">Leben</span>
           </span>
         )}
         {remaining !== null && (
-          <span className={`chip ${remaining <= 10 ? 'text-rose-300' : ''}`} title="Restzeit">
-            <Timer size={14} /> {remaining}s
+          <span className={`chip min-h-12 justify-start rounded-xl px-3 sm:px-4 ${remaining <= 10 ? 'border-rose-300/20 text-rose-200' : ''}`} title="Restzeit">
+            <Timer size={16} /> <span className="text-slate-400">Zeit</span><strong className="ml-auto tabular-nums text-white">{remaining}s</strong>
           </span>
         )}
         {perQ !== null && (
-          <span className="chip" title="Fragenzeit">
-            <Zap size={14} /> {perQ}s
+          <span className="chip min-h-12 justify-start rounded-xl px-3 sm:px-4" title="Fragenzeit">
+            <Zap size={16} /> <span className="text-slate-400">Frage</span><strong className="ml-auto tabular-nums text-white">{perQ}s</strong>
           </span>
         )}
       </div>
-      <Progress value={progress} />
+      <div className="space-y-2 px-1">
+        <div className="flex justify-between text-[11px] font-medium text-slate-500">
+          <span>Fortschritt</span>
+          <span>{total ? `${Math.min(s.index + (s.phase === 'feedback' ? 1 : 0), total)} / ${total}` : 'Endlos'}</span>
+        </div>
+        <Progress value={progress} />
+      </div>
 
-      <div className="card flex flex-col items-center gap-4">
-        <FlagImage country={country} hidden className="h-48 w-full sm:h-72" />
+      <div className="card relative flex flex-col items-center gap-5 overflow-visible border-white/[0.09] bg-ink-800/85 p-4 sm:gap-6 sm:p-7">
+        <div className="w-full text-center">
+          <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Erkenne die Flagge</div>
+          <h1 className="mt-1 font-display text-xl font-semibold text-white sm:text-2xl">Welches Land ist gesucht?</h1>
+        </div>
+        <div className="flex min-h-52 w-full items-center justify-center rounded-xl border border-white/[0.055] bg-ink-950/45 p-4 sm:min-h-72 sm:p-8">
+          <FlagImage country={country} hidden className="h-40 w-full sm:h-64" />
+        </div>
 
         {hintLines.length > 0 && (
-          <div className="flex flex-col items-center gap-1 text-sm text-amber-300">
+          <div className="flex w-full flex-wrap justify-center gap-2 text-sm text-amber-100" aria-label="Hinweise">
             {hintLines.map((h) => (
-              <span key={h}>💡 {h}</span>
+              <span key={h} className="rounded-full border border-amber-200/10 bg-amber-100/[0.04] px-3 py-1.5">💡 {h}</span>
             ))}
           </div>
         )}
@@ -472,32 +493,58 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       </div>
 
       {s.phase === 'done' && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="card max-h-[90vh] w-full max-w-md overflow-y-auto text-center">
-            <Trophy className="mx-auto text-neon-cyan" size={36} />
-            <h2 className="mt-2 font-display text-2xl font-bold text-white">Runde beendet</h2>
-            <div className="text-sm text-slate-400">{modeLabel(config)}</div>
-            <div className="my-4 font-display text-5xl font-bold text-white">{s.score}</div>
-            {s.result?.newBest && <div className="mb-2 text-amber-300">🏆 Neuer Highscore!</div>}
-            <div className="grid grid-cols-3 gap-2 text-sm">
-              <div className="rounded-xl bg-white/5 p-2">
-                <div className="text-emerald-300">{s.answers.filter((a) => a.correct).length}</div>
+        <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-labelledby="round-result-title">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="card my-auto max-h-[min(90vh,52rem)] w-full max-w-xl overflow-y-auto border-white/10 bg-ink-900 p-5 text-center shadow-2xl shadow-black/50 sm:p-8"
+          >
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-indigo-100/10 bg-indigo-100/[0.07] text-indigo-100">
+              <Trophy size={28} />
+            </div>
+            <h2 id="round-result-title" className="mt-4 font-display text-2xl font-semibold text-white sm:text-3xl">Runde beendet</h2>
+            <div className="mt-1 text-sm text-slate-400">{modeLabel(config)}</div>
+            <div className="mt-6 rounded-2xl border border-white/[0.07] bg-ink-950/55 px-4 py-5">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Dein Ergebnis</div>
+              <div className="mt-1 font-display text-5xl font-semibold tabular-nums tracking-tight text-white sm:text-6xl">{s.score.toLocaleString('de-DE')}</div>
+              <div className="text-sm text-slate-400">Punkte</div>
+            </div>
+            {s.result?.newBest && (
+              <div className="mt-3 rounded-xl border border-amber-200/15 bg-amber-200/[0.05] px-4 py-3 text-sm font-semibold text-amber-100" role="status">
+                🏆 Neue persönliche Bestleistung
+              </div>
+            )}
+            <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                <div className="font-display text-xl font-semibold tabular-nums text-emerald-200">{correctCount}</div>
                 <div className="text-xs text-slate-400">Richtig</div>
               </div>
-              <div className="rounded-xl bg-white/5 p-2">
-                <div className="text-rose-300">{s.answers.filter((a) => !a.correct).length}</div>
-                <div className="text-xs text-slate-400">Falsch</div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                <div className="font-display text-xl font-semibold tabular-nums text-sky-100">{accuracy}%</div>
+                <div className="text-xs text-slate-400">Genauigkeit</div>
               </div>
-              <div className="rounded-xl bg-white/5 p-2">
-                <div className="text-orange-300">x{s.bestCombo}</div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                <div className="font-display text-xl font-semibold tabular-nums text-rose-200">{s.answers.length - correctCount}</div>
+                <div className="text-xs text-slate-400">Falsch / übersprungen</div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                <div className="font-display text-xl font-semibold tabular-nums text-orange-100">x{s.bestCombo}</div>
                 <div className="text-xs text-slate-400">Beste Combo</div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                <div className="font-display text-xl font-semibold tabular-nums text-white">{durationLabel}</div>
+                <div className="text-xs text-slate-400">Spieldauer</div>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+                <div className="font-display text-xl font-semibold tabular-nums text-white">{personalBest.toLocaleString('de-DE')}</div>
+                <div className="text-xs text-slate-400">Persönliche Bestleistung</div>
               </div>
             </div>
             {s.result && (
-              <div className="mt-3 text-sm text-slate-300">
-                +{s.result.xp} XP{s.result.leveledUp && ` · Level ${s.result.level} erreicht! 🎉`}
+              <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-sm text-slate-300">
+                <div className="font-semibold text-indigo-100">+{s.result.xp} XP{s.result.leveledUp && ` · Level ${s.result.level} erreicht! 🎉`}</div>
                 {s.result.newAchievements.map((a) => (
-                  <div key={a.id} className="text-amber-300">
+                  <div key={a.id} className="mt-1 text-amber-200">
                     🏅 {a.name}
                   </div>
                 ))}
@@ -512,11 +559,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                   ))}
               </div>
             )}
-            <div className="mt-5 flex justify-center gap-2">
-              <button className="btn-primary" onClick={onRestart}>
+            <div className="mt-5 flex flex-col justify-center gap-2 sm:flex-row">
+              <button className="btn-primary w-full sm:w-auto" onClick={onRestart}>
                 <RotateCcw size={16} /> Nochmal
               </button>
-              <button className="btn-ghost" onClick={() => navigate('/play')}>
+              <button className="btn-ghost w-full sm:w-auto" onClick={() => navigate('/play')}>
                 <Home size={16} /> Menü
               </button>
             </div>

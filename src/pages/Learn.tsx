@@ -76,9 +76,9 @@ export default function Learn() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="h-title flex items-center gap-3">
-            <GraduationCap className="text-neon-cyan" /> <span className="text-gradient">Lernen</span>
+            <GraduationCap className="text-sky-200" /> <span className="text-gradient">Lernen</span>
           </h1>
-          <p className="mt-1 text-slate-400">Entdecke alle Flaggen der Welt – {list.length} von {pool.length} angezeigt.</p>
+          <p className="mt-2 text-sm leading-relaxed text-slate-400">Entdecke Flaggen, vergleiche ähnliche Muster und trainiere gezielt deine schwierigen Länder.</p>
         </div>
         <button className="btn-primary" onClick={trainMistakes} disabled={mistakes.length === 0}>
           <Dumbbell size={18} /> Fehler trainieren ({mistakes.length})
@@ -145,8 +145,8 @@ export default function Learn() {
               role="tab"
               aria-selected={filter === f.id}
               onClick={() => setFilter(f.id)}
-              className={`chip px-4 py-2 text-sm transition ${
-                filter === f.id ? 'border-neon-violet bg-neon-violet/30 text-white' : 'hover:bg-white/10'
+              className={`chip min-h-10 px-4 text-sm transition ${
+                filter === f.id ? 'border-indigo-100/20 bg-indigo-100/[0.07] text-white' : 'hover:bg-white/[0.07]'
               }`}
             >
               {f.id === 'ALL' && <Globe size={14} />} {f.label}
@@ -178,10 +178,10 @@ export default function Learn() {
             <button
               key={c.iso}
               onClick={() => setSelected(c)}
-              className="card flex flex-col items-center gap-3 p-4 transition hover:-translate-y-0.5 hover:border-neon-violet/50"
+              className="card card-interactive flex min-h-36 flex-col items-center gap-3 p-4 text-center"
             >
-              <div className="flex h-16 items-center">
-                <FlagThumb iso={c.iso} className="h-14 max-w-full" />
+              <div className="flex h-16 w-full items-center justify-center">
+                <FlagThumb iso={c.iso} className="h-12 max-w-full" />
               </div>
               <div className="text-center">
                 <div className="font-semibold text-white">{name(c)}</div>
@@ -195,7 +195,7 @@ export default function Learn() {
       <AnimatePresence>
         {selected && (
           <motion.div
-            className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-sm"
+            className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:p-5"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -205,7 +205,7 @@ export default function Learn() {
               role="dialog"
               aria-modal="true"
               aria-label={name(selected)}
-              className="card max-h-[90vh] w-full max-w-2xl space-y-5 overflow-y-auto"
+              className="card my-auto max-h-[min(90vh,52rem)] w-full max-w-2xl space-y-5 overflow-y-auto border-white/10 bg-ink-900"
               initial={{ scale: 0.95, y: 20 }}
               animate={{ scale: 1, y: 0 }}
               exit={{ scale: 0.95, y: 20 }}
@@ -238,7 +238,7 @@ export default function Learn() {
                 <section>
                   <h3 className="mb-2 text-sm font-semibold uppercase tracking-wider text-slate-400">Ähnliche Flaggen</h3>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl border border-neon-violet/50 bg-white/5 p-3 text-center">
+                    <div className="rounded-xl border border-indigo-100/20 bg-indigo-100/[0.04] p-3 text-center">
                       <div className="flex h-14 items-center justify-center">
                         <FlagThumb iso={selected.iso} className="h-12 max-w-full" />
                       </div>

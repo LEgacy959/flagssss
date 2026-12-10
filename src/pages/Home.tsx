@@ -26,10 +26,10 @@ import { Empty, Progress, StatTile } from '../components/ui';
 const featuredModes = ['world', 'continent', 'time', 'endless'] as const;
 
 const modeAccents: Record<string, string> = {
-  world: 'from-violet-500/20 to-blue-500/10',
-  continent: 'from-cyan-500/20 to-blue-500/10',
-  time: 'from-amber-500/20 to-orange-500/10',
-  endless: 'from-pink-500/20 to-violet-500/10',
+  world: 'from-indigo-300/[0.09] to-transparent',
+  continent: 'from-sky-300/[0.07] to-transparent',
+  time: 'from-amber-200/[0.06] to-transparent',
+  endless: 'from-rose-200/[0.06] to-transparent',
 };
 
 function formatDate(value: string) {
@@ -68,10 +68,10 @@ export default function Home() {
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45 }}
-        className="relative isolate overflow-hidden rounded-3xl border border-white/10 bg-ink-800/70 px-6 py-9 shadow-2xl shadow-black/30 sm:px-10 sm:py-12"
+        className="relative isolate overflow-hidden rounded-3xl border border-white/[0.08] bg-ink-800/75 px-6 py-9 shadow-2xl shadow-black/25 sm:px-10 sm:py-12 lg:px-12 lg:py-14"
       >
-        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_80%_10%,rgba(34,211,238,0.16),transparent_38%),radial-gradient(ellipse_at_10%_100%,rgba(139,92,246,0.22),transparent_45%)]" />
-        <div className="absolute -right-10 top-4 -z-10 hidden rotate-6 gap-3 opacity-40 md:flex" aria-hidden="true">
+        <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_78%_10%,rgba(129,140,248,0.13),transparent_42%),radial-gradient(ellipse_at_0%_100%,rgba(56,111,130,0.08),transparent_42%)]" />
+        <div className="absolute -right-10 top-4 -z-10 hidden rotate-6 gap-3 opacity-25 lg:flex" aria-hidden="true">
           {['jp', 'br', 'za'].map((iso, i) => (
           <div key={iso} className={`animate-float rounded-xl border border-white/10 bg-black/20 p-2 ${i === 1 ? 'mt-16' : ''} ${i === 0 ? '-rotate-6' : i === 2 ? 'rotate-6' : ''}`}>
               <FlagThumb iso={iso} className="h-20" />
@@ -80,26 +80,26 @@ export default function Home() {
         </div>
 
         <div className="max-w-2xl">
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-neon-cyan/20 bg-neon-cyan/10 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-neon-cyan">
-            <Sparkles size={14} /> Dein Flaggen-Abenteuer beginnt hier
+          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-200/15 bg-indigo-200/[0.06] px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-indigo-100">
+            <Sparkles size={14} /> Dein persönlicher Weltatlas
           </div>
-          <h1 className="font-display text-4xl font-bold leading-tight text-white sm:text-6xl">
+          <h1 className="font-display text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             Hallo, {profile.name}
             <br />
-            <span className="text-gradient">bereit für die Welt?</span>
+            <span className="text-gradient">Wie gut kennst du die Welt?</span>
           </h1>
-          <p className="mt-5 max-w-lg text-base leading-relaxed text-slate-300 sm:text-lg">
+          <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
             Erkenne Flaggen, entdecke Länder und baue dir Runde für Runde deinen eigenen Atlas auf.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link to="/play" className="btn-primary">
+            <Link to="/play" className="btn-primary min-h-12 px-6">
               <Play size={18} fill="currentColor" /> Jetzt spielen <ArrowRight size={17} />
             </Link>
             <Link to="/learn" className="btn-ghost">
               <Globe2 size={17} /> Länder entdecken
             </Link>
           </div>
-          <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-400">
+          <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-400">
             <span className="inline-flex items-center gap-2"><Zap size={15} className="text-amber-300" /> {profile.xp.toLocaleString('de-DE')} XP gesammelt</span>
             <span className="inline-flex items-center gap-2"><Flame size={15} className="text-orange-300" /> {profile.dayStreak} Tage in Folge</span>
           </div>
@@ -117,17 +117,17 @@ export default function Home() {
               daily: utcDayKey(),
             },
           }}
-          className="group relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-neon-violet/25 bg-gradient-to-r from-neon-violet/15 via-ink-800/80 to-neon-cyan/10 p-5 transition hover:border-neon-violet/50 sm:flex-row sm:items-center sm:justify-between sm:p-6"
+          className="group relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-indigo-200/15 bg-ink-800/85 p-5 shadow-lg shadow-black/15 transition hover:border-indigo-200/30 hover:bg-ink-700/80 sm:flex-row sm:items-center sm:justify-between sm:p-6"
         >
-          <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-neon-violet/10 blur-3xl" />
+          <div className="absolute -right-10 -top-16 h-48 w-48 rounded-full bg-indigo-200/[0.06] blur-3xl" />
           <div className="relative flex items-center gap-4">
-            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-neon-violet/20 text-neon-cyan ring-1 ring-white/10">
+            <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-indigo-100/10 bg-indigo-200/[0.07] text-indigo-100">
               <CalendarDays size={26} />
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 id="daily-title" className="font-display text-xl font-bold text-white">Daily Challenge</h2>
-                <span className="chip border-neon-cyan/20 text-neon-cyan">Jeden Tag neu</span>
+                <span className="chip border-white/10 text-sky-100">Jeden Tag neu</span>
                 {playedToday && <span className="inline-flex items-center gap-1 text-xs text-emerald-300"><Check size={14} /> Heute gespielt</span>}
               </div>
               <p className="mt-1 text-sm text-slate-400">10 Flaggen. Eine tägliche Herausforderung für deinen persönlichen Fortschritt.</p>
@@ -201,10 +201,13 @@ export default function Home() {
                   className={`group flex h-full flex-col rounded-2xl border border-white/10 bg-gradient-to-br ${modeAccents[mode.id]} p-5 transition hover:-translate-y-1 hover:border-white/20`}
                 >
                   <div className="mb-5 flex items-center justify-between">
-                    <div className="grid h-11 w-11 place-items-center rounded-xl bg-black/20 text-neon-cyan ring-1 ring-white/10">
+                    <div className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-ink-950/40 text-sky-100">
                       <ModeCardIcon mode={mode.id} />
                     </div>
-                    <ArrowRight size={17} className="text-slate-500 transition group-hover:translate-x-1 group-hover:text-white" />
+                    <span className="flex items-center gap-2">
+                      {mode.id === 'world' && <span className="rounded-full border border-indigo-100/10 bg-indigo-100/[0.06] px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-indigo-100">Beliebt</span>}
+                      <ArrowRight size={17} className="text-slate-500 transition group-hover:translate-x-1 group-hover:text-white" />
+                    </span>
                   </div>
                   <h3 className="font-display text-lg font-bold text-white">{mode.title}</h3>
                   <p className="mt-1 flex-1 text-sm leading-relaxed text-slate-400">{mode.desc}</p>

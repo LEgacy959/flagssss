@@ -69,7 +69,10 @@ export default function Stats() {
   if (totals.questions === 0 && profile.history.length === 0) {
     return (
       <div className="space-y-6">
-        <h1 className="h-title">{tr('Statistik', 'Statistics')}</h1>
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{tr('Deine Entwicklung', 'Your progress')}</p>
+          <h1 className="h-title">{tr('Statistik', 'Statistics')}</h1>
+        </div>
         <Empty
           icon={<BarChart3 size={48} />}
           title={tr('Noch keine Daten', 'No data yet')}
@@ -92,7 +95,14 @@ export default function Stats() {
 
   return (
     <div className="space-y-8">
-      <h1 className="h-title">{tr('Statistik', 'Statistics')}</h1>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{tr('Deine Entwicklung', 'Your progress')}</p>
+          <h1 className="h-title">{tr('Statistik', 'Statistics')}</h1>
+          <p className="mt-2 text-sm text-slate-400">{tr('Deine persönlichen Ergebnisse und dein Fortschritt im Überblick.', 'A clear overview of your personal results and progress.')}</p>
+        </div>
+        <div className="chip border-white/[0.08] px-3 py-2">{profile.history.length} {tr('gespeicherte Runden', 'saved rounds')}</div>
+      </header>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <StatTile icon={<Target size={24} />} label={tr('Genauigkeit', 'Accuracy')} value={pct(accuracy)} sub={`${totals.correct} / ${totals.questions}`} />
@@ -121,8 +131,8 @@ export default function Stats() {
             const stats = profile.perMode[mode.id];
             const modeAccuracy = stats && stats.questions ? stats.correct / stats.questions : 0;
             return (
-              <article key={mode.id} className="min-w-0 rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                <h3 className="truncate font-semibold text-white">{mode.title}</h3>
+              <article key={mode.id} className="card-interactive min-w-0 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+                <h3 className="truncate font-display font-semibold text-white">{mode.title}</h3>
                 {stats?.runs ? (
                   <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
                     <div><dt className="text-slate-500">{tr('Runden', 'Rounds')}</dt><dd className="mt-0.5 text-slate-200">{stats.runs}</dd></div>
@@ -140,7 +150,10 @@ export default function Stats() {
       </section>
 
       <section className="card space-y-4">
-        <h2 className="font-display text-xl font-semibold text-white">{tr('Kontinente', 'Continents')}</h2>
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">{tr('Weltwissen', 'World knowledge')}</p>
+          <h2 className="mt-1 font-display text-xl font-semibold text-white">{tr('Kontinente', 'Continents')}</h2>
+        </div>
         <div className="space-y-4">
           {continents.map((c) => (
             <div key={c.id}>
@@ -169,14 +182,14 @@ export default function Stats() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid stroke="rgba(255,255,255,0.08)" vertical={false} />
-                <XAxis dataKey="date" stroke="#64748b" tick={{ fontSize: 12 }} />
-                <YAxis domain={[0, 100]} unit="%" stroke="#64748b" tick={{ fontSize: 12 }} />
+                <XAxis dataKey="date" stroke="#64748b" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                <YAxis domain={[0, 100]} unit="%" stroke="#64748b" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
                 <Tooltip
-                  contentStyle={{ background: '#12121c', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}
+                  contentStyle={{ background: '#111a28', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12 }}
                   labelStyle={{ color: '#e2e8f0' }}
                   formatter={(value) => [`${value}%`, tr('Genauigkeit', 'Accuracy')]}
                 />
-                <Area type="monotone" dataKey="accuracy" stroke="#22d3ee" strokeWidth={2} fill="url(#accFill)" />
+                <Area type="monotone" dataKey="accuracy" stroke="#8bd3df" strokeWidth={2} fill="url(#accFill)" />
               </AreaChart>
             </ResponsiveContainer>
           </div>

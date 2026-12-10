@@ -15,9 +15,9 @@ function Toggle({ label, desc, checked, onChange }: { label: string; desc?: stri
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-neon-violet' : 'bg-white/15'}`}
+        className={`relative h-8 w-12 shrink-0 rounded-full border border-white/[0.08] transition-colors focus-visible:ring-2 focus-visible:ring-indigo-200 focus-visible:ring-offset-2 focus-visible:ring-offset-ink-900 ${checked ? 'bg-indigo-300' : 'bg-white/10'}`}
       >
-        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow-sm transition-all ${checked ? 'left-[26px]' : 'left-1'}`} />
       </button>
     </div>
   );
@@ -50,18 +50,21 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="h-title">Einstellungen</h1>
+      <header>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Dein Spiel, deine Regeln</p>
+        <h1 className="h-title">Einstellungen</h1>
+      </header>
 
       <Section icon={<User size={20} />} title="Spieler">
         <form
-          className="flex gap-2"
+          className="flex flex-col gap-2 sm:flex-row"
           onSubmit={(e) => {
             e.preventDefault();
             saveName();
           }}
         >
           <input className="input flex-1" value={name} maxLength={20} onChange={(e) => setNameDraft(e.target.value)} aria-label="Spielername" />
-          <button type="submit" className="btn btn-primary" disabled={!name.trim() || name.trim() === store.profile.name}>
+          <button type="submit" className="btn btn-primary shrink-0 sm:w-auto" disabled={!name.trim() || name.trim() === store.profile.name}>
             <Save size={16} /> {saved ? 'Gespeichert' : 'Speichern'}
           </button>
         </form>
