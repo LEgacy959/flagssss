@@ -8,6 +8,9 @@ export interface AnswerLog {
   iso: string;
   correct: boolean;
   time: number;
+  guess: string | null;
+  guessType: 'text' | 'choice' | 'skip';
+  hintsUsed: number;
 }
 
 export interface RunInput {

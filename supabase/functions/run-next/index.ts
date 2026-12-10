@@ -1,0 +1,31 @@
+import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
+import { ApiError, handleError, jsonResponse, readJson } from '../_shared/http.ts';
+
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') return jsonResponse({}, 200);
+  if (request.method !== 'POST') return jsonResponse({ error: 'Methode nicht erlaubt.' }, 405);
+
+  try {
+    const { admin, user } = await authenticate(request);
+    await enforceRateLimit(admin, user.id, 'run-next');
+    const body = await readJson(request);
+    const sessionId = requireUuid(body.sessionId, 'Run-ID');
+    if (typeof body.index !== 'number' || !Number.isInteger(body.index) || body.index < 0 || body.index >= 500) {
+      throw new ApiError('Ungültiger Fragenindex.');
+    }
+
+    const { data, error } = await admin.rpc('issue_game_question', {
+      p_run_id: sessionId,
+      p_user_id: user.id,
+      p_question_index: body.index,
+    });
+    if (error) {
+      if (error.message.includes('expired')) throw new ApiError('Run-Session ist abgelaufen.', 410);
+      if (error.message.includes('index')) throw new ApiError('Die nächste Frage ist noch nicht verfügbar.', 409);
+      throw error;
+    }
+    return jsonResponse(data);
+  } catch (error) {
+    return handleError(error);
+  }
+});

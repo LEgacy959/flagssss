@@ -1,4 +1,4 @@
-import { CONTINENTS, COUNTRY_BY_ISO, Continent } from '../data/countries';
+import { CONTINENTS, COUNTRY_BY_ISO, Continent } from '../data/countries.ts';
 
 export type Difficulty = 'easy' | 'medium' | 'hard' | 'expert';
 export type Lang = 'de' | 'en';

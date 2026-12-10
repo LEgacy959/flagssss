@@ -1,4 +1,4 @@
-import { COUNTRIES, Country } from '../data/countries';
+import { COUNTRIES, Country } from '../data/countries.ts';
 
 export function normalize(input: string): string {
   return input
