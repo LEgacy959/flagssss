@@ -275,6 +275,42 @@ export const COUNTRIES: Country[] = RAW.trim()
 
 export const COUNTRY_BY_ISO: Record<string, Country> = Object.fromEntries(COUNTRIES.map((c) => [c.iso, c]));
 
+export function validateCountryData(countries: readonly Country[] = COUNTRIES): string[] {
+  const issues: string[] = [];
+  const seen = new Set<string>();
+  const continentIds = new Set(CONTINENTS.map((continent) => continent.id));
+  const countryIds = new Set(countries.map((country) => country.iso));
+
+  for (const country of countries) {
+    if (!/^[a-z]{2}$/.test(country.iso)) issues.push(`${country.iso}: ISO code must be two lowercase letters`);
+    if (seen.has(country.iso)) issues.push(`${country.iso}: duplicate ISO code`);
+    seen.add(country.iso);
+    if (typeof country.en !== 'string' || !country.en.trim() || typeof country.de !== 'string' || !country.de.trim()) {
+      issues.push(`${country.iso}: missing country name`);
+    }
+    if (!continentIds.has(country.continent)) issues.push(`${country.iso}: invalid continent`);
+    if (![1, 2, 3].includes(country.tier)) issues.push(`${country.iso}: invalid difficulty tier`);
+    if (typeof country.territory !== 'boolean') issues.push(`${country.iso}: invalid territory marker`);
+    if (country.flag !== `https://flagcdn.com/w640/${country.iso}.png`) issues.push(`${country.iso}: invalid standard flag URL`);
+    if (country.flagHi !== `https://flagcdn.com/w1280/${country.iso}.png`) issues.push(`${country.iso}: invalid high-resolution flag URL`);
+    if (!Array.isArray(country.aliases) || country.aliases.some((alias) => typeof alias !== 'string' || !alias.trim())) {
+      issues.push(`${country.iso}: invalid aliases`);
+    }
+  }
+
+  for (const continent of CONTINENTS) {
+    if (!countries.some((country) => country.continent === continent.id && !country.territory)) {
+      issues.push(`${continent.id}: no sovereign countries available`);
+    }
+  }
+  SIMILAR_GROUPS.forEach((group, index) => {
+    group.forEach((iso) => {
+      if (!countryIds.has(iso)) issues.push(`similar group ${index + 1}: unknown country ${iso}`);
+    });
+  });
+  return issues;
+}
+
 /** Gruppen ähnlicher Flaggen (Expert-Modus, Vergleichsansicht im Lernmodus) */
 export const SIMILAR_GROUPS: string[][] = [
   ['ro', 'td', 'ad', 'md'],
