@@ -1,0 +1,31 @@
+project_id = "flagora"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173/**", "http://127.0.0.1:5173/**"]
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true
+
+[functions.run-start]
+verify_jwt = true
+
+[functions.run-answer]
+verify_jwt = true
+
+[functions.run-next]
+verify_jwt = true
+
+[functions.run-hint]
+verify_jwt = true
+
+[functions.run-submit]
+verify_jwt = true
+
+[functions.legacy-import]
+verify_jwt = true
+
+[functions.delete-account]
+verify_jwt = true
