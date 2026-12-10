@@ -396,7 +396,6 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                             onClick={() => submit(null, c)}
                             className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-white hover:bg-white/10 ${i === hl ? 'bg-white/10' : ''}`}
                           >
-                            <FlagThumb iso={c.iso} className="h-4" />
                             {settings.lang === 'de' ? c.de : c.en}
                           </button>
                         </li>
