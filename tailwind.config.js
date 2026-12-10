@@ -4,16 +4,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: { 950: '#07070b', 900: '#0b0b12', 800: '#12121c', 700: '#1a1a27', 600: '#252536' },
-        neon: { violet: '#8b5cf6', blue: '#3b82f6', cyan: '#22d3ee', pink: '#ec4899' },
+        ink: { 950: '#080c14', 900: '#0d1320', 800: '#131b2a', 700: '#1b2637', 600: '#28364b' },
+        neon: { violet: '#a5b4fc', blue: '#93b4ee', cyan: '#8bd3df', pink: '#e5a7c7' },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'],
         display: ['Space Grotesk', 'Inter', 'system-ui', 'sans-serif'],
       },
       boxShadow: {
-        glow: '0 0 40px -8px rgba(139,92,246,.55)',
-        cyan: '0 0 40px -8px rgba(34,211,238,.45)',
+        glow: '0 12px 30px -14px rgba(129,140,248,.4)',
+        cyan: '0 12px 30px -14px rgba(103,201,218,.35)',
       },
       keyframes: {
         shake: {
