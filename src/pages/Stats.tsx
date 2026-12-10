@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BarChart3, Clock, Flame, Gamepad2, Globe2, GraduationCap, Target, Trophy } from 'lucide-react';
+import { BarChart3, Clock, Flame, Flag, Gamepad2, Globe2, GraduationCap, Target, Trophy } from 'lucide-react';
 import { CONTINENTS, COUNTRIES, COUNTRY_BY_ISO } from '../data/countries';
 import { FlagThumb } from '../components/FlagImage';
 import { Empty, Progress, StatTile } from '../components/ui';
+import { MODES } from '../lib/game';
 import { useStore } from '../store/StoreContext';
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -85,6 +86,9 @@ export default function Stats() {
 
   const countryCount = COUNTRIES.filter((country) => settings.includeTerritories || !country.territory).length;
   const knownProgress = countryCount ? known.length / countryCount : 0;
+  const playedCountries = COUNTRIES.filter(
+    (country) => (settings.includeTerritories || !country.territory) && (profile.perCountry[country.iso]?.seen ?? 0) > 0,
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -107,7 +111,33 @@ export default function Stats() {
           value={`${known.length} / ${countryCount}`}
           sub={`${learning.length} ${tr('in Lernphase', 'learning')}`}
         />
+        <StatTile icon={<Flag size={24} />} label={tr('Gespielte Länder', 'Countries played')} value={`${playedCountries} / ${countryCount}`} />
       </div>
+
+      <section className="card space-y-4">
+        <h2 className="font-display text-xl font-semibold text-white">{tr('Ergebnisse je Spielmodus', 'Results by game mode')}</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {MODES.map((mode) => {
+            const stats = profile.perMode[mode.id];
+            const modeAccuracy = stats && stats.questions ? stats.correct / stats.questions : 0;
+            return (
+              <article key={mode.id} className="min-w-0 rounded-xl border border-white/10 bg-white/[0.03] p-4">
+                <h3 className="truncate font-semibold text-white">{mode.title}</h3>
+                {stats?.runs ? (
+                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                    <div><dt className="text-slate-500">{tr('Runden', 'Rounds')}</dt><dd className="mt-0.5 text-slate-200">{stats.runs}</dd></div>
+                    <div><dt className="text-slate-500">{tr('Fragen', 'Questions')}</dt><dd className="mt-0.5 text-slate-200">{stats.questions}</dd></div>
+                    <div><dt className="text-slate-500">{tr('Genauigkeit', 'Accuracy')}</dt><dd className="mt-0.5 text-emerald-300">{pct(modeAccuracy)}</dd></div>
+                    <div><dt className="text-slate-500">{tr('Bestscore', 'Best score')}</dt><dd className="mt-0.5 text-neon-cyan">{stats.bestScore.toLocaleString(en ? 'en-GB' : 'de-DE')}</dd></div>
+                  </dl>
+                ) : (
+                  <p className="mt-3 text-xs text-slate-500">{tr('Noch nicht gespielt', 'Not played yet')}</p>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      </section>
 
       <section className="card space-y-4">
         <h2 className="font-display text-xl font-semibold text-white">{tr('Kontinente', 'Continents')}</h2>

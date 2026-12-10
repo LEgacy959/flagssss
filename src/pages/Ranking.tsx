@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Crown, Medal, Trophy } from 'lucide-react';
 import { CONTINENTS, Continent } from '../data/countries';
-import { RunRecord } from '../lib/storage';
+import { RunRecord, utcDayKey } from '../lib/storage';
 import { Empty } from '../components/ui';
 import { useStore } from '../store/StoreContext';
 
@@ -55,13 +55,12 @@ export default function Ranking() {
 
   const rows = useMemo(() => {
     const now = Date.now();
-    const today = new Date().toDateString();
+    const today = utcDayKey();
     const filtered = profile.history.filter((r) => {
       const d = new Date(r.date);
       if (Number.isNaN(d.getTime())) return false;
-      // Daily Challenge ist wiederholbar: alle heutigen Versuche zählen, im Ranking gilt der beste
-      if (tab === 'daily') return (r.mode === 'daily' || !!r.daily) && d.toDateString() === today;
-      if (tab === 'weekly') return now - d.getTime() <= WEEK_MS;
+      if (tab === 'daily') return r.mode === 'daily' && (r.daily ?? r.date.slice(0, 10)) === today;
+      if (tab === 'weekly') return d.getTime() <= now && now - d.getTime() <= WEEK_MS;
       if (tab === 'continent') return r.continent === continent;
       return true;
     });

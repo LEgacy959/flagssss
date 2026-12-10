@@ -4,7 +4,7 @@ import { CalendarCheck, Dumbbell, Flag } from 'lucide-react';
 import { ModeIcon } from '../components/ModeIcon';
 import { CONTINENTS, Continent } from '../data/countries';
 import { DIFFICULTIES, GameConfig, MODES, ModeId, shuffle } from '../lib/game';
-import { Difficulty, todayKey } from '../lib/storage';
+import { Difficulty, utcDayKey } from '../lib/storage';
 import { useStore } from '../store/StoreContext';
 
 export default function Play() {
@@ -13,7 +13,7 @@ export default function Play() {
   const [difficulty, setDifficulty] = useState<Difficulty>(settings.difficulty);
   const [territories, setTerritories] = useState(settings.includeTerritories);
 
-  const today = todayKey();
+  const today = utcDayKey();
   const mistakes = store.profile.mistakes;
   const dailyBest = store.profile.history
     .filter((r) => r.daily === today)

@@ -18,7 +18,7 @@ import { Link } from 'react-router-dom';
 import { COUNTRIES, COUNTRY_BY_ISO } from '../data/countries';
 import { GameConfig, MODES } from '../lib/game';
 import { levelInfo, rankFor } from '../lib/progress';
-import { todayKey } from '../lib/storage';
+import { utcDayKey } from '../lib/storage';
 import { useStore } from '../store/StoreContext';
 import { FlagThumb } from '../components/FlagImage';
 import { Empty, Progress, StatTile } from '../components/ui';
@@ -49,9 +49,7 @@ export default function Home() {
     .sort((a, b) => (profile.perCountry[b.iso]?.correct ?? 0) - (profile.perCountry[a.iso]?.correct ?? 0));
   const countryCount = COUNTRIES.filter((country) => settings.includeTerritories || !country.territory).length;
   const recentRuns = profile.history.slice(0, 4);
-  const playedToday = profile.history.some(
-    (run) => run.mode === 'daily' && new Date(run.date).toDateString() === new Date().toDateString(),
-  );
+  const playedToday = profile.history.some((run) => run.mode === 'daily' && run.daily === utcDayKey());
   const personalBestRuns = Array.from(
     profile.history.reduce((bestByMode, run) => {
       const key = `${run.modeLabel}:${run.difficulty}`;
@@ -116,7 +114,7 @@ export default function Home() {
               mode: 'daily',
               difficulty: settings.difficulty,
               includeTerritories: settings.includeTerritories,
-              daily: todayKey(),
+              daily: utcDayKey(),
             },
           }}
           className="group relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-neon-violet/25 bg-gradient-to-r from-neon-violet/15 via-ink-800/80 to-neon-cyan/10 p-5 transition hover:border-neon-violet/50 sm:flex-row sm:items-center sm:justify-between sm:p-6"

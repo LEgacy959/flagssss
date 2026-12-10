@@ -5,10 +5,22 @@ import { Check, Flame, Heart, Home, Lightbulb, LogOut, RotateCcw, SkipForward, T
 import { CONTINENTS, Country } from '../data/countries';
 import { FlagImage, FlagThumb } from '../components/FlagImage';
 import { Progress } from '../components/ui';
-import { buildFixedQuestions, GameConfig, modeLabel, Question, QuestionStream, rulesFor, scoreFor } from '../lib/game';
+import {
+  buildFixedQuestions,
+  canAdvanceQuestion,
+  canSubmitAnswer,
+  GameConfig,
+  isTimeExpired,
+  modeLabel,
+  Question,
+  QuestionStream,
+  rulesFor,
+  scoreFor,
+  shouldFinishRound,
+} from '../lib/game';
 import { isCorrect, suggest } from '../lib/match';
 import { play } from '../lib/sound';
-import { todayKey } from '../lib/storage';
+import { utcDayKey } from '../lib/storage';
 import { AnswerLog, RunResult, useStore } from '../store/StoreContext';
 
 type Phase = 'ask' | 'feedback' | 'done';
@@ -32,7 +44,7 @@ export default function Game() {
       difficulty: settings.difficulty,
       includeTerritories: settings.includeTerritories,
     };
-    return base.mode === 'daily' && !base.daily ? { ...base, daily: todayKey() } : base;
+    return base.mode === 'daily' && !base.daily ? { ...base, daily: utcDayKey() } : base;
     // Konfiguration wird beim Mount eingefroren
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -112,12 +124,19 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
 
   const nextQuestion = () => {
     const s = g.current;
-    if (s.finished) return;
+    if (!canAdvanceQuestion(s)) return;
     clearTimer();
     const nextIndex = s.index + 1;
-    const outOfLives = s.lives <= 0;
-    const timeUp = rules.timeLimit !== null && Date.now() >= s.endAt;
-    if (outOfLives || timeUp || (total !== null && nextIndex >= total)) {
+    if (
+      shouldFinishRound({
+        nextIndex,
+        total,
+        lives: s.lives,
+        timeLimit: rules.timeLimit,
+        endAt: s.endAt,
+        now: Date.now(),
+      })
+    ) {
       finish();
       return;
     }
@@ -141,7 +160,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
 
   const submit = (guess: string | null, picked?: Country) => {
     const s = g.current;
-    if (s.locked || s.finished || s.phase !== 'ask' || !s.question) return;
+    if (!canSubmitAnswer(s) || !s.question) return;
+    if (isTimeExpired(rules.timeLimit, s.endAt, Date.now())) {
+      finish();
+      return;
+    }
     const country = s.question.country;
     const skipped = guess === null && !picked;
     if (!skipped && !picked && !guess!.trim()) return;
@@ -192,7 +215,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     const id = window.setInterval(() => {
       const s = g.current;
       if (s.finished) return;
-      if (rules.timeLimit !== null && Date.now() >= s.endAt) {
+      if (isTimeExpired(rules.timeLimit, s.endAt, Date.now())) {
         finishRef.current();
         return;
       }
@@ -234,7 +257,17 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const nextRef = useRef(nextQuestion);
   nextRef.current = nextQuestion;
 
-  if (!q) return null;
+  if (!q) {
+    return (
+      <div className="card mx-auto flex max-w-xl flex-col items-center gap-3 py-10 text-center">
+        <h1 className="font-display text-xl font-bold text-white">Keine Flaggen verfügbar</h1>
+        <p className="text-sm text-slate-400">Für diese Auswahl konnten keine gültigen Fragen erstellt werden. Bitte wähle einen anderen Modus.</p>
+        <button className="btn-primary mt-2" onClick={() => navigate('/play')}>
+          <Home size={16} /> Zur Modusauswahl
+        </button>
+      </div>
+    );
+  }
 
   const suggestions = !options && s.phase === 'ask' ? suggest(input, settings.lang) : [];
   const hintsLeft = rules.hints - s.hintsUsed;
@@ -369,6 +402,10 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                     autoCapitalize="off"
                     spellCheck={false}
                     aria-label="Antwort"
+                    aria-autocomplete="list"
+                    aria-controls="answer-suggestions"
+                    aria-expanded={suggestions.length > 0}
+                    aria-activedescendant={hl >= 0 ? `answer-suggestion-${hl}` : undefined}
                     onChange={(e) => {
                       setInput(e.target.value);
                       setHl(-1);
@@ -387,9 +424,9 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                     }}
                   />
                   {suggestions.length > 0 && (
-                    <ul className="glass absolute z-10 mt-1 w-full overflow-hidden rounded-xl" role="listbox">
+                    <ul id="answer-suggestions" className="glass absolute z-10 mt-1 w-full overflow-hidden rounded-xl" role="listbox">
                       {suggestions.map((c, i) => (
-                        <li key={c.iso} role="option" aria-selected={i === hl}>
+                        <li id={`answer-suggestion-${i}`} key={c.iso} role="option" aria-selected={i === hl}>
                           <button
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
