@@ -1,12 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, Medal, Trophy } from 'lucide-react';
+import { Cloud, Crown, Medal, Trophy } from 'lucide-react';
 import { CONTINENTS, Continent } from '../data/countries';
 import { RunRecord, utcDayKey } from '../lib/storage';
 import { Empty } from '../components/ui';
 import { useStore } from '../store/StoreContext';
+import { OnlineLeaderboard } from '../components/OnlineLeaderboard';
 
 type Tab = 'daily' | 'weekly' | 'all' | 'continent';
+type Source = 'local' | 'online';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'daily', label: 'Daily' },
@@ -51,6 +53,7 @@ export default function Ranking() {
   const { store } = useStore();
   const { profile } = store;
   const [tab, setTab] = useState<Tab>('all');
+  const [source, setSource] = useState<Source>('local');
   const [continent, setContinent] = useState<Continent>('EU');
 
   const rows = useMemo(() => {
@@ -68,7 +71,13 @@ export default function Ranking() {
   }, [profile.history, tab, continent]);
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="space-y-6">
+      <div className="flex w-fit gap-1 rounded-xl border border-white/[0.07] bg-ink-900/70 p-1" role="tablist" aria-label="Ranglistenquelle">
+        <button role="tab" aria-selected={source === 'local'} onClick={() => setSource('local')} className={`min-h-10 rounded-lg px-4 text-sm font-medium transition ${source === 'local' ? 'bg-white/[0.09] text-white' : 'text-slate-400 hover:text-white'}`}>Lokal</button>
+        <button role="tab" aria-selected={source === 'online'} onClick={() => setSource('online')} className={`flex min-h-10 items-center gap-2 rounded-lg px-4 text-sm font-medium transition ${source === 'online' ? 'bg-white/[0.09] text-white' : 'text-slate-400 hover:text-white'}`}><Cloud size={15} /> Online</button>
+      </div>
+      {source === 'online' ? <OnlineLeaderboard /> : (
+      <div className="mx-auto max-w-4xl space-y-6">
       <header>
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Deine Ergebnisse</p>
         <h1 className="h-title">Bestenliste</h1>
@@ -141,6 +150,8 @@ export default function Ranking() {
             );
           })}
         </ol>
+      )}
+      </div>
       )}
     </div>
   );

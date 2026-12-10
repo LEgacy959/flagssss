@@ -22,6 +22,10 @@ import {
 import { isCorrect, suggest } from '../lib/match';
 import { play } from '../lib/sound';
 import { utcDayKey } from '../lib/storage';
+import { useAuth } from '../context/AuthContext';
+import { authErrorMessage } from '../lib/authErrors';
+import { markOnlineQuestionReady, OnlineRunTicket, startOnlineRun, submitOnlineAnswer, submitOnlineRun, useOnlineHint } from '../services/onlineRunService';
+import type { OnlineAnswerResult } from '../services/onlineRunService';
 import { AnswerLog, RunResult, useStore } from '../store/StoreContext';
 
 type Phase = 'ask' | 'feedback' | 'done';
@@ -34,10 +38,17 @@ interface Feedback {
   guess: string;
 }
 
+type CloudLaunch =
+  | { runId: number; status: 'starting' }
+  | { runId: number; status: 'failed'; message: string }
+  | { runId: number; status: 'ready'; ticket: OnlineRunTicket };
+
 export default function Game() {
   const location = useLocation();
   const { settings } = useStore();
+  const { user, enabled, loading: authLoading } = useAuth();
   const [runId, setRunId] = useState(0);
+  const [cloudLaunch, setCloudLaunch] = useState<CloudLaunch | null>(null);
   const config = useMemo<GameConfig>(() => {
     const given = (location.state as { config?: GameConfig } | null)?.config;
     const base: GameConfig = given ?? {
@@ -49,10 +60,43 @@ export default function Game() {
     // Konfiguration wird beim Mount eingefroren
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  return <Run key={runId} config={config} onRestart={() => setRunId((n) => n + 1)} />;
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!enabled || !user || config.fixedIsos) {
+      setCloudLaunch(null);
+      return;
+    }
+
+    let active = true;
+    setCloudLaunch({ runId, status: 'starting' });
+    try {
+      void startOnlineRun(config, crypto.randomUUID())
+        .then((ticket) => {
+          if (active) setCloudLaunch({ runId, status: 'ready', ticket });
+        })
+        .catch((error: unknown) => {
+          if (active) setCloudLaunch({ runId, status: 'failed', message: authErrorMessage(error) });
+        });
+    } catch (error) {
+      setCloudLaunch({ runId, status: 'failed', message: authErrorMessage(error) });
+    }
+    return () => {
+      active = false;
+    };
+  }, [authLoading, config, enabled, runId, user]);
+
+  const currentLaunch = cloudLaunch?.runId === runId ? cloudLaunch : null;
+  if (authLoading) return <div role="status" className="card mx-auto max-w-xl p-8 text-center text-sm text-slate-400">Konto wird geladen …</div>;
+  if (enabled && user && !config.fixedIsos && (!currentLaunch || currentLaunch.status === 'starting')) {
+    return <div role="status" className="card mx-auto max-w-xl p-8 text-center"><div className="font-display text-lg font-semibold text-white">Online-Runde wird vorbereitet …</div><p className="mt-2 text-sm text-slate-400">Die Fragen werden für eine faire, serverseitig geprüfte Wertung erstellt.</p></div>;
+  }
+  const ticket = currentLaunch?.status === 'ready' ? currentLaunch.ticket : undefined;
+  const cloudError = currentLaunch?.status === 'failed' ? currentLaunch.message : undefined;
+  return <Run key={runId} config={ticket?.config ?? config} remoteTicket={ticket} cloudError={cloudError} onRestart={() => setRunId((n) => n + 1)} />;
 }
 
-function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void }) {
+function Run({ config, remoteTicket, cloudError, onRestart }: { config: GameConfig; remoteTicket?: OnlineRunTicket; cloudError?: string; onRestart: () => void }) {
   const navigate = useNavigate();
   const { settings, recordRun, store } = useStore();
   const rules = useMemo(() => rulesFor(config), [config]);
@@ -60,11 +104,18 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
 
   const fixedRef = useRef<Question[] | null>(null);
   const streamRef = useRef<QuestionStream | null>(null);
+  const fallbackQuestionsRef = useRef<Question[] | null>(null);
+  const fallbackStreamRef = useRef<QuestionStream | null>(null);
   if (fixedRef.current === null && streamRef.current === null) {
-    if (rules.maxQuestions !== null) fixedRef.current = buildFixedQuestions(config, rules);
+    if (remoteTicket) {
+      fixedRef.current = [remoteTicket.question];
+      if (rules.maxQuestions !== null) fallbackQuestionsRef.current = buildFixedQuestions(config, rules);
+      else fallbackStreamRef.current = new QuestionStream(config, rules);
+    }
+    else if (rules.maxQuestions !== null) fixedRef.current = buildFixedQuestions(config, rules);
     else streamRef.current = new QuestionStream(config, rules);
   }
-  const total = fixedRef.current ? fixedRef.current.length : rules.maxQuestions;
+  const total = remoteTicket ? remoteTicket.questionCount : rules.maxQuestions !== null ? fixedRef.current?.length ?? rules.maxQuestions : null;
 
   const getQuestion = (index: number, level: number): Question | null =>
     fixedRef.current ? fixedRef.current[index] ?? null : streamRef.current!.next(level);
@@ -87,7 +138,28 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     finished: false,
     feedback: null as Feedback | null,
     result: null as RunResult | null,
+    cloudStatus: (remoteTicket ? 'active' : cloudError ? 'failed' : 'idle') as 'idle' | 'active' | 'pending' | 'verified' | 'failed',
+    cloudError: cloudError ?? null as string | null,
+    verifiedScore: null as number | null,
+    finishAfterAnswer: false,
+    cloudRetryable: false,
+    advancing: false,
   });
+  const getFallbackQuestion = (index: number, level: number): Question | null => {
+    const seen = new Set(g.current.answers.map((answer) => answer.iso));
+    if (fallbackQuestionsRef.current) {
+      for (let candidate = index; candidate < fallbackQuestionsRef.current.length; candidate++) {
+        const question = fallbackQuestionsRef.current[candidate];
+        if (!seen.has(question.country.iso)) return question;
+      }
+      return null;
+    }
+    let question = fallbackStreamRef.current?.next(level) ?? null;
+    while (question && seen.has(question.country.iso)) {
+      question = fallbackStreamRef.current?.next(level) ?? null;
+    }
+    return question;
+  };
   if (g.current.question === null) {
     g.current.question = getQuestion(0, 1);
     g.current.qStart = Date.now();
@@ -97,6 +169,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   latest.current = { recordRun, sound: settings.sound };
   const timeoutRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hintRequestRef = useRef<Promise<void> | null>(null);
 
   const [input, setInput] = useState('');
   const [hl, setHl] = useState(-1);
@@ -108,6 +181,27 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     }
   };
 
+  const finalizeCloudRun = () => {
+    const s = g.current;
+    if (!remoteTicket || s.cloudStatus !== 'active') return;
+    s.cloudStatus = 'pending';
+    s.cloudError = null;
+    force();
+    void submitOnlineRun(remoteTicket.sessionId)
+      .then((verifiedScore) => {
+        s.cloudStatus = 'verified';
+        s.cloudRetryable = false;
+        s.verifiedScore = verifiedScore;
+        force();
+      })
+      .catch((error: unknown) => {
+        s.cloudStatus = 'failed';
+        s.cloudRetryable = true;
+        s.cloudError = authErrorMessage(error);
+        force();
+      });
+  };
+
   const finish = () => {
     const s = g.current;
     if (s.finished) return;
@@ -117,6 +211,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     s.phase = 'done';
     if (s.answers.length > 0) {
       s.result = latest.current.recordRun({ config, score: s.score, answers: [...s.answers], bestCombo: s.bestCombo });
+      finalizeCloudRun();
       play(s.result.leveledUp ? 'levelup' : 'gameover', latest.current.sound);
     } else {
       play('gameover', latest.current.sound);
@@ -126,7 +221,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
 
   const nextQuestion = () => {
     const s = g.current;
-    if (!canAdvanceQuestion(s)) return;
+    if (!canAdvanceQuestion(s) || s.advancing) return;
     clearTimer();
     const nextIndex = s.index + 1;
     if (
@@ -143,24 +238,56 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       return;
     }
     const level = 1 + Math.floor(s.answers.length / 4);
-    const q = getQuestion(nextIndex, level);
+    const advance = (nextQuestion: Question) => {
+      if (s.finished) return;
+      s.index = nextIndex;
+      s.question = nextQuestion;
+      s.hintsUsed = 0;
+      s.feedback = null;
+      s.phase = 'ask';
+      s.locked = false;
+      s.finishAfterAnswer = false;
+      s.advancing = false;
+      hintRequestRef.current = null;
+      s.qStart = Date.now();
+      setInput('');
+      setHl(-1);
+      force();
+    };
+
+    if (remoteTicket && s.cloudStatus === 'active') {
+      s.advancing = true;
+      force();
+      void markOnlineQuestionReady(remoteTicket.sessionId, nextIndex)
+        .then((serverQuestion) => {
+          if (s.finished) return;
+          fixedRef.current = [...(fixedRef.current ?? []), serverQuestion];
+          advance(serverQuestion);
+        })
+        .catch((error: unknown) => {
+          s.cloudStatus = 'failed';
+          s.cloudRetryable = false;
+          s.cloudError = authErrorMessage(error);
+          const fallbackQuestion = getFallbackQuestion(nextIndex, level);
+          if (!fallbackQuestion) {
+            finish();
+            return;
+          }
+          fixedRef.current = [...(fixedRef.current ?? []), fallbackQuestion];
+          advance(fallbackQuestion);
+        });
+      return;
+    }
+    const q = remoteTicket ? getFallbackQuestion(nextIndex, level) : getQuestion(nextIndex, level);
     if (!q) {
       finish();
       return;
     }
-    s.index = nextIndex;
-    s.question = q;
-    s.hintsUsed = 0;
-    s.feedback = null;
-    s.phase = 'ask';
-    s.locked = false;
-    s.qStart = Date.now();
-    setInput('');
-    setHl(-1);
-    force();
+    if (remoteTicket) fixedRef.current = [...(fixedRef.current ?? []), q];
+    advance(q);
   };
 
-  const submit = (guess: string | null, picked?: Country) => {
+  const submit = async (guess: string | null, picked?: Country, pickedType: 'text' | 'choice' = 'choice') => {
     const s = g.current;
     if (!canSubmitAnswer(s) || !s.question) return;
     if (isTimeExpired(rules.timeLimit, s.endAt, Date.now())) {
@@ -170,29 +297,58 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     const country = s.question.country;
     const skipped = guess === null && !picked;
     if (!skipped && !picked && !guess!.trim()) return;
-    s.locked = true;
-
     const seconds = Math.max(0, (Date.now() - s.qStart) / 1000);
-    const ok = picked ? picked.iso === country.iso : !skipped && isCorrect(guess!, country, rules.exact);
-    let gained = 0;
-    if (ok) {
-      gained = scoreFor({
+    const localCorrect = picked ? picked.iso === country.iso : !skipped && isCorrect(guess!, country, rules.exact);
+    const localGained = localCorrect
+      ? scoreFor({
         difficulty: config.difficulty,
         combo: s.combo,
         seconds,
         hintsUsed: s.hintsUsed,
         choices: !!s.question.options,
-      });
+      })
+      : 0;
+    const guessType = skipped ? 'skip' : picked ? pickedType : 'text';
+    const submittedGuess = picked
+      ? pickedType === 'choice'
+        ? picked.iso
+        : settings.lang === 'de' ? picked.de : picked.en
+      : skipped ? null : guess;
+    s.locked = true;
+    let onlineResult: OnlineAnswerResult | null = null;
+    if (remoteTicket && s.cloudStatus === 'active') {
+      try {
+        if (hintRequestRef.current) await hintRequestRef.current;
+        if (s.cloudStatus === 'active') {
+          onlineResult = await submitOnlineAnswer(remoteTicket.sessionId, s.answers.length, guessType, submittedGuess);
+          if (onlineResult.index !== s.answers.length) throw new Error('Der Server hat die Antwort einer falschen Frage zugeordnet.');
+        }
+      } catch (error) {
+        s.cloudStatus = 'failed';
+        s.cloudRetryable = false;
+        s.cloudError = authErrorMessage(error);
+      }
+    }
+    if (s.finished) return;
+
+    const ok = onlineResult?.correct ?? localCorrect;
+    const gained = onlineResult?.gained ?? localGained;
+    if (onlineResult) {
+      s.score = onlineResult.score;
+      s.combo = onlineResult.combo;
+      s.bestCombo = onlineResult.bestCombo;
+    } else if (ok) {
       s.score += gained;
       s.combo += 1;
       s.bestCombo = Math.max(s.bestCombo, s.combo);
-      play(s.combo > 0 && s.combo % 5 === 0 ? 'combo' : 'correct', latest.current.sound, s.combo);
     } else {
       s.combo = 0;
-      if (Number.isFinite(s.lives)) s.lives -= 1;
-      play('wrong', latest.current.sound);
     }
-    s.answers.push({ iso: country.iso, correct: ok, time: seconds });
+    if (!ok && Number.isFinite(s.lives)) s.lives -= 1;
+    if (ok) play(s.combo > 0 && s.combo % 5 === 0 ? 'combo' : 'correct', latest.current.sound, s.combo);
+    else play('wrong', latest.current.sound);
+
+    s.answers.push({ iso: country.iso, correct: ok, time: seconds, guess: submittedGuess, guessType, hintsUsed: s.hintsUsed });
     s.feedback = {
       correct: ok,
       skipped,
@@ -201,7 +357,13 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       guess: picked ? (settings.lang === 'de' ? picked.de : picked.en) : guess ?? '',
     };
     s.phase = 'feedback';
+    s.locked = false;
     clearTimer();
+    if (s.finishAfterAnswer) {
+      s.finishAfterAnswer = false;
+      finish();
+      return;
+    }
     timeoutRef.current = window.setTimeout(nextQuestion, ok ? 900 : 2000);
     force();
   };
@@ -218,6 +380,10 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       const s = g.current;
       if (s.finished) return;
       if (isTimeExpired(rules.timeLimit, s.endAt, Date.now())) {
+        if (s.phase === 'ask' && s.locked) {
+          s.finishAfterAnswer = true;
+          return;
+        }
         finishRef.current();
         return;
       }
@@ -297,11 +463,48 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     remaining !== null && rules.timeLimit ? remaining / rules.timeLimit : total ? (s.index + (s.phase === 'feedback' ? 1 : 0)) / total : 0;
 
   const onEnter = () => {
-    if (hl >= 0 && suggestions[hl]) submit(null, suggestions[hl]);
+    if (hl >= 0 && suggestions[hl]) submit(null, suggestions[hl], 'text');
     else submit(input);
   };
 
+  const useHint = () => {
+    const state = g.current;
+    if (!canSubmitAnswer(state) || state.hintsUsed >= rules.hints) return;
+    const questionIndex = state.index;
+    state.hintsUsed += 1;
+    play('click', settings.sound);
+    if (remoteTicket && state.cloudStatus === 'active') {
+      const previous = hintRequestRef.current ?? Promise.resolve();
+      hintRequestRef.current = previous.then(async () => {
+        if (state.cloudStatus !== 'active') return;
+        try {
+          const serverHintCount = await useOnlineHint(remoteTicket.sessionId, questionIndex, rules.hints);
+          if (!state.finished && state.index === questionIndex && state.phase === 'ask') {
+            state.hintsUsed = serverHintCount;
+            force();
+          }
+        } catch (error) {
+          state.cloudStatus = 'failed';
+          state.cloudRetryable = false;
+          state.cloudError = authErrorMessage(error);
+          force();
+        }
+      });
+    }
+    force();
+  };
+
+  const retryCloudFinalization = () => {
+    if (!remoteTicket || g.current.cloudStatus !== 'failed' || !g.current.cloudRetryable) return;
+    g.current.cloudStatus = 'active';
+    finalizeCloudRun();
+  };
+
   const quit = () => {
+    if (s.locked && s.phase === 'ask') {
+      s.finishAfterAnswer = true;
+      return;
+    }
     if (s.answers.length > 0) finish();
     else navigate('/play');
   };
@@ -317,7 +520,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
             {rules.levels && ` · Level ${1 + Math.floor(s.answers.length / 4)}`}
           </div>
         </div>
-        <button onClick={quit} className="btn-ghost shrink-0 text-sm" aria-label="Spiel beenden">
+        <button onClick={quit} disabled={s.locked} className="btn-ghost shrink-0 text-sm disabled:opacity-40" aria-label="Spiel beenden">
           <LogOut size={16} /> Beenden
         </button>
       </div>
@@ -361,6 +564,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         <div className="w-full text-center">
           <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Erkenne die Flagge</div>
           <h1 className="mt-1 font-display text-xl font-semibold text-white sm:text-2xl">Welches Land ist gesucht?</h1>
+          {s.locked && <p role="status" className="mt-2 text-xs text-sky-200">Antwort wird geprüft …</p>}
         </div>
         <div className="flex min-h-52 w-full items-center justify-center rounded-xl border border-white/[0.055] bg-ink-950/45 p-4 sm:min-h-72 sm:p-8">
           <FlagImage country={country} hidden className="h-40 w-full sm:h-64" />
@@ -396,8 +600,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                 )}
               </div>
               {!s.finished && (
-                <button onClick={nextQuestion} className="btn-primary mt-3">
-                  Weiter ↵
+                <button onClick={nextQuestion} disabled={s.advancing} className="btn-primary mt-3 disabled:opacity-50">
+                  {s.advancing ? 'Frage wird geladen …' : 'Weiter ↵'}
                 </button>
               )}
             </motion.div>
@@ -451,7 +655,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                           <button
                             type="button"
                             onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => submit(null, c)}
+                            onClick={() => submit(null, c, 'text')}
                             className={`flex w-full items-center gap-2 px-3 py-2 text-left text-sm text-white hover:bg-white/10 ${i === hl ? 'bg-white/10' : ''}`}
                           >
                             {settings.lang === 'de' ? c.de : c.en}
@@ -465,14 +669,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
               <div className="mt-3 flex flex-wrap justify-between gap-2">
                 <button
                   className="btn-ghost text-sm"
-                  disabled={hintsLeft <= 0}
-                  onClick={() => {
-                    if (g.current.hintsUsed < rules.hints) {
-                      g.current.hintsUsed += 1;
-                      play('click', settings.sound);
-                      force();
-                    }
-                  }}
+                  disabled={hintsLeft <= 0 || s.locked}
+                  onClick={useHint}
                 >
                   <Lightbulb size={16} /> Hinweis ({Math.max(0, hintsLeft)})
                 </button>
@@ -512,6 +710,24 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
             {s.result?.newBest && (
               <div className="mt-3 rounded-xl border border-amber-200/15 bg-amber-200/[0.05] px-4 py-3 text-sm font-semibold text-amber-100" role="status">
                 🏆 Neue persönliche Bestleistung
+              </div>
+            )}
+            {s.cloudStatus === 'pending' && (
+              <div role="status" className="mt-3 rounded-xl border border-sky-200/15 bg-sky-200/[0.05] px-4 py-3 text-sm text-sky-100">
+                Ergebnis wird serverseitig geprüft und in die Cloud übertragen …
+              </div>
+            )}
+            {s.cloudStatus === 'verified' && s.verifiedScore !== null && (
+              <div role="status" className="mt-3 rounded-xl border border-emerald-200/15 bg-emerald-200/[0.05] px-4 py-3 text-sm text-emerald-100">
+                Verifiziertes Cloud-Ergebnis: <strong>{s.verifiedScore.toLocaleString('de-DE')} Punkte</strong>
+              </div>
+            )}
+            {s.cloudStatus === 'failed' && (
+              <div role="alert" className="mt-3 rounded-xl border border-amber-200/15 bg-amber-200/[0.05] px-4 py-3 text-left text-sm text-amber-100">
+                Nur lokal gespeichert. Das Cloud-Ergebnis wurde nicht übertragen{s.cloudError ? `: ${s.cloudError}` : '.'}
+                {remoteTicket && s.cloudRetryable && (
+                  <button type="button" onClick={retryCloudFinalization} className="ml-2 underline underline-offset-4 hover:text-white">Übertragung erneut versuchen</button>
+                )}
               </div>
             )}
             <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
