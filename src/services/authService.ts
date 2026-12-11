@@ -22,7 +22,7 @@ export async function signUp(email: string, password: string) {
 }
 
 export async function signOut() {
-  const { error } = await client().auth.signOut();
+  const { error } = await client().auth.signOut({ scope: 'local' });
   if (error) throw error;
 }
 

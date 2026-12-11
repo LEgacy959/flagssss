@@ -1,6 +1,9 @@
 import { ReactNode, useState } from 'react';
-import { AlertTriangle, Globe2, Save, Trash2, User } from 'lucide-react';
+import { AlertTriangle, Globe2, LogOut, Save, Trash2, User } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { DIFFICULTIES } from '../lib/game';
+import { authErrorMessage } from '../lib/authErrors';
+import { useAuth } from '../context/AuthContext';
 import { useStore } from '../store/StoreContext';
 
 function Toggle({ label, desc, checked, onChange }: { label: string; desc?: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -37,9 +40,13 @@ function Section({ icon, title, children }: { icon: ReactNode; title: string; ch
 
 export default function SettingsPage() {
   const { store, settings, updateSettings, setName, reset } = useStore();
+  const { enabled, loading: authLoading, user, signOut } = useAuth();
+  const navigate = useNavigate();
   const [name, setNameDraft] = useState(store.profile.name);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
 
   const saveName = () => {
     setName(name);
@@ -47,6 +54,20 @@ export default function SettingsPage() {
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1500);
   };
+
+  async function handleSignOut() {
+    if (!user || signingOut) return;
+    setSigningOut(true);
+    setLogoutError(null);
+    try {
+      await signOut();
+      navigate('/', { replace: true });
+    } catch (error) {
+      setLogoutError(authErrorMessage(error));
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
@@ -105,6 +126,32 @@ export default function SettingsPage() {
         </div>
         <p className="text-xs text-slate-400">Die App ist derzeit nur auf Deutsch verfügbar. Weitere Sprachen werden erst angeboten, wenn die gesamte Oberfläche übersetzt ist.</p>
       </Section>
+
+      {enabled && !authLoading && (user || signingOut || logoutError) && (
+        <Section icon={<LogOut size={20} />} title="Konto">
+          {user ? (
+            <p className="text-sm text-slate-400">
+              Angemeldet als <span className="text-slate-200">{user.email}</span>. Deine lokalen Spielstände bleiben beim Abmelden erhalten.
+            </p>
+          ) : signingOut ? (
+            <p className="text-sm text-slate-400">Deine Sitzung wird beendet. Lokale Spielstände bleiben erhalten.</p>
+          ) : (
+            <p className="text-sm text-slate-400">Der Abmeldevorgang konnte nicht vollständig abgeschlossen werden.</p>
+          )}
+          {logoutError && <p role="alert" className="rounded-xl border border-rose-300/15 bg-rose-300/[0.06] p-3 text-sm text-rose-200">{logoutError}</p>}
+          {(user || signingOut) && (
+            <button
+              type="button"
+              onClick={() => void handleSignOut()}
+              disabled={signingOut}
+              aria-busy={signingOut}
+              className="btn btn-secondary w-full justify-center border-rose-200/15 text-rose-200 hover:bg-rose-200/[0.06] disabled:cursor-wait disabled:opacity-50 sm:w-auto"
+            >
+              <LogOut size={16} /> {signingOut ? 'Wird abgemeldet …' : 'Abmelden'}
+            </button>
+          )}
+        </Section>
+      )}
 
       <Section icon={<Trash2 size={20} />} title="Lokale Daten">
         <p className="text-sm text-slate-400">
