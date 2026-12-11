@@ -2,6 +2,9 @@ export function authErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const normalized = message.toLowerCase();
 
+  if (normalized.includes('failed to fetch') || normalized.includes('network request failed') || normalized.includes('networkerror')) {
+    return 'Die Verbindung zum Konto-Dienst ist fehlgeschlagen. Bitte prüfe deine Internetverbindung und versuche es erneut.';
+  }
   if (normalized.includes('invalid login credentials')) return 'E-Mail-Adresse oder Passwort ist falsch.';
   if (normalized.includes('email not confirmed')) return 'Bitte bestätige zuerst deine E-Mail-Adresse.';
   if (normalized.includes('user already registered')) return 'Für diese E-Mail-Adresse existiert bereits ein Konto.';
