@@ -62,7 +62,17 @@ export async function getPublicProfile(userId: string): Promise<PublicProfile | 
     .eq('id', userId)
     .maybeSingle();
   if (error) throw error;
-  return data ? { ...data, avatar_key: requireAvatarKey(data.avatar_key) } : null;
+  if (!data) return null;
+  if (data.avatar_path === undefined) {
+    const { data: profile, error: profileError } = await requireSupabase()
+      .from('profiles')
+      .select('avatar_path')
+      .eq('id', userId)
+      .single();
+    if (profileError) throw profileError;
+    return { ...data, avatar_path: profile.avatar_path, avatar_key: requireAvatarKey(data.avatar_key) };
+  }
+  return { ...data, avatar_path: data.avatar_path, avatar_key: requireAvatarKey(data.avatar_key) };
 }
 
 export async function updateMyProfile(userId: string, username: string, avatarKey: AvatarKey): Promise<Profile> {

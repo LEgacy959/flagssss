@@ -73,7 +73,7 @@ export interface Database {
           id: string;
           username: string;
           avatar_key: string;
-          avatar_path: string | null;
+          avatar_path?: string | null;
           created_at: string;
           games_played: number;
           total_points: number;
@@ -123,7 +123,7 @@ export interface Database {
       };
       get_leaderboard_page: {
         Args: { p_scope: string; p_scope_key?: string; p_search?: string; p_limit?: number; p_offset?: number };
-        Returns: { rank: number; user_id: string; username: string; avatar_key: string; best_score: number; total_points: number; games_played: number; accuracy: number; avatar_path: string | null }[];
+        Returns: { rank: number; user_id: string; username: string; avatar_key: string; best_score: number; total_points: number; games_played: number; accuracy: number; avatar_path?: string | null }[];
       };
       get_my_leaderboard_rank: {
         Args: { p_scope: string; p_scope_key?: string };

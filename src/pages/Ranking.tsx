@@ -5,6 +5,7 @@ import { CONTINENTS, Continent } from '../data/countries';
 import { RunRecord, utcDayKey } from '../lib/storage';
 import { Empty } from '../components/ui';
 import { useStore } from '../store/StoreContext';
+import { OnlineLeaderboard } from '../components/OnlineLeaderboard';
 
 type Tab = 'daily' | 'weekly' | 'all' | 'continent';
 
@@ -48,6 +49,19 @@ function aggregate(records: RunRecord[]): Row[] {
 }
 
 export default function Ranking() {
+  const [source, setSource] = useState<'online' | 'local'>('online');
+  return (
+    <div className="space-y-6">
+      <div className="flex w-fit gap-1 rounded-xl border border-white/[0.07] bg-ink-900/70 p-1" role="tablist" aria-label="Ranglistenquelle">
+        <button role="tab" aria-selected={source === 'online'} onClick={() => setSource('online')} className={`min-h-10 rounded-lg px-4 text-sm ${source === 'online' ? 'bg-white/[0.09] text-white' : 'text-slate-400'}`}>Global</button>
+        <button role="tab" aria-selected={source === 'local'} onClick={() => setSource('local')} className={`min-h-10 rounded-lg px-4 text-sm ${source === 'local' ? 'bg-white/[0.09] text-white' : 'text-slate-400'}`}>Lokal</button>
+      </div>
+      {source === 'online' ? <OnlineLeaderboard /> : <LocalLeaderboard />}
+    </div>
+  );
+}
+
+function LocalLeaderboard() {
   const { store } = useStore();
   const { profile } = store;
   const [tab, setTab] = useState<Tab>('all');

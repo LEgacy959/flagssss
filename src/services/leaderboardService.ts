@@ -43,7 +43,24 @@ export async function getLeaderboardPage(
     p_offset: offset,
   });
   if (error) throw error;
-  return data.map((row) => ({ ...row, avatar_key: requireAvatarKey(row.avatar_key) }));
+  const missingPaths = data.filter((row) => row.avatar_path === undefined);
+  let avatarPaths = new Map<string, string | null>();
+  if (missingPaths.length) {
+    const { data: profiles, error: profileError } = await requireSupabase()
+      .from('profiles')
+      .select('id, avatar_path')
+      .in('id', missingPaths.map((row) => row.user_id));
+    if (profileError) throw profileError;
+    avatarPaths = new Map(profiles.map((profile) => [profile.id, profile.avatar_path]));
+    if (missingPaths.some((row) => !avatarPaths.has(row.user_id))) {
+      throw new Error('Die Profilbilder der Rangliste konnten nicht geladen werden.');
+    }
+  }
+  return data.map((row) => ({
+    ...row,
+    avatar_path: row.avatar_path === undefined ? avatarPaths.get(row.user_id) ?? null : row.avatar_path,
+    avatar_key: requireAvatarKey(row.avatar_key),
+  }));
 }
 
 export async function getMyLeaderboardRank(scope: LeaderboardScope, scopeKey: string): Promise<PlayerRank | null> {
