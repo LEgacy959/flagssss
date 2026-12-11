@@ -1,0 +1,81 @@
+import { supabase } from '../lib/supabase';
+
+export const AVATAR_STYLES = [
+  { key: 'indigo', className: 'bg-indigo-500/80' },
+  { key: 'sky', className: 'bg-sky-500/80' },
+  { key: 'emerald', className: 'bg-emerald-500/80' },
+  { key: 'amber', className: 'bg-amber-500/80' },
+  { key: 'rose', className: 'bg-rose-500/80' },
+  { key: 'violet', className: 'bg-violet-500/80' },
+] as const;
+
+export type AvatarKey = (typeof AVATAR_STYLES)[number]['key'];
+
+export interface PublicProfile {
+  id: string;
+  username: string;
+  avatar_key: AvatarKey;
+  avatar_path: string | null;
+  created_at: string;
+  games_played: number;
+  total_points: number;
+  best_score: number;
+  total_correct: number;
+  total_answers: number;
+  accuracy: number;
+  countries_played: number;
+}
+
+export interface Profile {
+  id: string;
+  username: string;
+  avatar_key: AvatarKey;
+  avatar_path: string | null;
+  created_at: string;
+}
+
+function requireSupabase() {
+  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
+  return supabase;
+}
+
+export function requireAvatarKey(value: string): AvatarKey {
+  const style = AVATAR_STYLES.find((item) => item.key === value);
+  if (!style) throw new Error('Das Profil enthält eine ungültige Avatar-Auswahl.');
+  return style.key;
+}
+
+export async function getMyProfile(userId: string): Promise<Profile | null> {
+  const { data, error } = await requireSupabase()
+    .from('profiles')
+    .select('id, username, avatar_key, avatar_path, created_at')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { ...data, avatar_key: requireAvatarKey(data.avatar_key) } : null;
+}
+
+export async function getPublicProfile(userId: string): Promise<PublicProfile | null> {
+  const { data, error } = await requireSupabase()
+    .from('public_profiles')
+    .select('*')
+    .eq('id', userId)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? { ...data, avatar_key: requireAvatarKey(data.avatar_key) } : null;
+}
+
+export async function updateMyProfile(userId: string, username: string, avatarKey: AvatarKey): Promise<Profile> {
+  const normalized = username.trim().toLowerCase();
+  if (!/^[a-z0-9_]{3,20}$/.test(normalized)) {
+    throw new Error('Der Nutzername muss 3–20 Zeichen haben und darf nur Buchstaben, Zahlen und _ enthalten.');
+  }
+  const { data, error } = await requireSupabase()
+    .from('profiles')
+    .update({ username: normalized, avatar_key: avatarKey })
+    .eq('id', userId)
+    .select('id, username, avatar_key, avatar_path, created_at')
+    .single();
+  if (error) throw error;
+  return { ...data, avatar_key: requireAvatarKey(data.avatar_key) };
+}

@@ -1,8 +1,9 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { BarChart3, BookOpen, Flag, Home, Play, Settings, Trophy } from 'lucide-react';
+import { BarChart3, BookOpen, Cloud, Flag, Home, LogIn, Play, Settings, Trophy } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
 import { levelInfo, rankFor } from '../lib/progress';
 import { Progress } from './ui';
+import { useAuth } from '../context/AuthContext';
 
 const links = [
   { to: '/', label: 'Start', icon: Home, end: true },
@@ -25,7 +26,8 @@ export function Logo() {
 }
 
 export function Layout() {
-  const { store } = useStore();
+  const { store, settings } = useStore();
+  const { user, enabled } = useAuth();
   const lv = levelInfo(store.profile.xp);
   const rank = rankFor(lv.level);
 
@@ -50,15 +52,26 @@ export function Layout() {
               </NavLink>
             ))}
           </nav>
-          <Link to="/stats" className="glass flex min-w-0 items-center gap-3 rounded-xl px-3 py-2 transition hover:border-white/15 hover:bg-white/[0.06]" title="Profil & Fortschritt">
-            <div className="text-right leading-tight">
-              <div className="max-w-28 truncate text-xs font-semibold text-white">{store.profile.name}</div>
-              <div className="text-[11px]" style={{ color: rank.color }}>
-                Lv. {lv.level} · {rank.name}
+          <div className="flex items-center gap-2">
+            <Link to="/stats" className="glass flex min-w-0 items-center gap-3 rounded-xl px-3 py-2 transition hover:border-white/15 hover:bg-white/[0.06]" title="Profil & Fortschritt">
+              <div className="text-right leading-tight">
+                <div className="max-w-28 truncate text-xs font-semibold text-white">{store.profile.name}</div>
+                <div className="text-[11px]" style={{ color: rank.color }}>
+                  Lv. {lv.level} · {rank.name}
+                </div>
               </div>
-            </div>
-            <Progress value={lv.pct} className="hidden w-16 xl:block" />
-          </Link>
+              <Progress value={lv.pct} className="hidden w-16 xl:block" />
+            </Link>
+            <Link
+              to={user ? '/profile' : '/auth'}
+              aria-label={user ? 'Online-Profil öffnen' : enabled ? 'Anmelden' : 'Konto einrichten'}
+              title={user ? 'Online-Profil' : enabled ? 'Anmelden' : 'Online-Konto einrichten'}
+              className="glass flex min-h-11 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-medium text-slate-300 transition hover:border-white/15 hover:text-white"
+            >
+              {user ? <Cloud size={17} className="text-sky-200" /> : <LogIn size={17} />}
+              <span className="hidden sm:inline">{user ? 'Konto' : 'Anmelden'}</span>
+            </Link>
+          </div>
         </div>
       </header>
 
