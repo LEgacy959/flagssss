@@ -50,3 +50,5 @@ Vercel may use the included `vercel.json`; the SPA rewrite sends routes to `inde
 ### Netlify
 
 Netlify may use the included `netlify.toml`, which runs `npm run build`, publishes `dist/`, and redirects routes to `index.html`.
+
+FLAGORA Friends Test Branch
