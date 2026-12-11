@@ -153,37 +153,39 @@ export default function SettingsPage() {
         </Section>
       )}
 
-      <Section icon={<Trash2 size={20} />} title="Lokale Daten">
-        <p className="text-sm text-slate-400">
-          Löscht Profil, Fortschritt, Verlauf, Bestenliste und Einstellungen auf diesem Gerät. Das kann nicht rückgängig gemacht werden.
-        </p>
-        {confirming ? (
-          <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4" role="alertdialog" aria-label="Zurücksetzen bestätigen">
-            <div className="flex items-center gap-2 font-medium text-red-300">
-              <AlertTriangle size={18} /> Wirklich alles zurücksetzen?
+      {!user && (
+        <Section icon={<Trash2 size={20} />} title="Lokale Daten">
+          <p className="text-sm text-slate-400">
+            Löscht Profil, Fortschritt, Verlauf, Bestenliste und Einstellungen auf diesem Gerät. Das kann nicht rückgängig gemacht werden.
+          </p>
+          {confirming ? (
+            <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4" role="alertdialog" aria-label="Zurücksetzen bestätigen">
+              <div className="flex items-center gap-2 font-medium text-red-300">
+                <AlertTriangle size={18} /> Wirklich alles zurücksetzen?
+              </div>
+              <div className="flex gap-2">
+                <button
+                  className="btn bg-red-500 text-white hover:bg-red-600"
+                  onClick={() => {
+                    reset();
+                    setNameDraft('Spieler');
+                    setConfirming(false);
+                  }}
+                >
+                  Ja, alles löschen
+                </button>
+                <button className="btn btn-ghost" onClick={() => setConfirming(false)}>
+                  Abbrechen
+                </button>
+              </div>
             </div>
-            <div className="flex gap-2">
-              <button
-                className="btn bg-red-500 text-white hover:bg-red-600"
-                onClick={() => {
-                  reset();
-                  setNameDraft('Spieler');
-                  setConfirming(false);
-                }}
-              >
-                Ja, alles löschen
-              </button>
-              <button className="btn btn-ghost" onClick={() => setConfirming(false)}>
-                Abbrechen
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button className="btn btn-ghost text-red-300" onClick={() => setConfirming(true)}>
-            <Trash2 size={16} /> Lokale Daten zurücksetzen
-          </button>
-        )}
-      </Section>
+          ) : (
+            <button className="btn btn-ghost text-red-300" onClick={() => setConfirming(true)}>
+              <Trash2 size={16} /> Lokale Daten zurücksetzen
+            </button>
+          )}
+        </Section>
+      )}
     </div>
   );
 }

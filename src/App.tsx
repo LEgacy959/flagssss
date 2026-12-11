@@ -32,10 +32,20 @@ function Page({ children }: { children: ReactNode }) {
 
 export default function App() {
   const location = useLocation();
-  const { settings } = useStore();
+  const { settings, loading, syncStatus, syncMessage, retrySync } = useStore();
+  if (loading) {
+    return <div role="status" className="grid min-h-screen place-items-center text-sm text-slate-400">Kontospielstand wird geladen …</div>;
+  }
+
   return (
     <MotionConfig reducedMotion={settings.animations ? 'user' : 'always'}>
       <Suspense fallback={<Loader />}>
+        {(syncStatus === 'failed' || syncStatus === 'conflict') && (
+          <div role="alert" className="mx-auto mt-4 flex max-w-7xl flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-4 py-3 text-sm text-amber-100">
+            <span>{syncMessage ?? 'Der Kontospielstand konnte nicht synchronisiert werden.'}</span>
+            {syncStatus === 'failed' && <button className="btn btn-ghost shrink-0" onClick={retrySync}>Erneut versuchen</button>}
+          </div>
+        )}
         <Routes location={location}>
           <Route element={<Layout />}>
             <Route path="/" element={<Page><Home /></Page>} />

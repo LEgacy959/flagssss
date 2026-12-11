@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase, supabaseConfigured } from '../lib/supabase';
 import * as authService from '../services/authService';
@@ -24,6 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
   const [error, setError] = useState<string | null>(null);
+  const authEventVersion = useRef(0);
 
   useEffect(() => {
     if (!supabase) {
@@ -33,13 +34,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     let active = true;
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      authEventVersion.current += 1;
       setSession(nextSession);
       setLoading(false);
       setError(null);
     });
 
+    const initialEventVersion = authEventVersion.current;
     void supabase.auth.getSession().then(({ data: result, error: sessionError }) => {
-      if (!active) return;
+      if (!active || authEventVersion.current !== initialEventVersion) return;
       if (sessionError) setError(sessionError.message);
       setSession(result.session);
       setLoading(false);

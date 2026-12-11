@@ -48,6 +48,11 @@ type GameRunRow = {
 export interface Database {
   public: {
     Tables: {
+      account_progress: Table<
+        { user_id: string; progress: Json; revision: number; updated_at: string },
+        never,
+        never
+      >;
       profiles: Table<
         ProfileRow,
         Pick<ProfileRow, 'id' | 'username'> & Partial<Pick<ProfileRow, 'avatar_key' | 'avatar_path' | 'created_at'>>,
@@ -87,6 +92,14 @@ export interface Database {
       };
     };
     Functions: {
+      load_my_account_progress: {
+        Args: { p_user_id: string };
+        Returns: Json;
+      };
+      save_my_account_progress: {
+        Args: { p_user_id: string; p_progress: Json; p_expected_revision: number };
+        Returns: number;
+      };
       create_game_run: {
         Args: { p_user_id: string; p_client_run_id: string; p_config: Json; p_question_set: Json; p_expires_at: string };
         Returns: { id: string; question_set: Json; created_at: string; expires_at: string }[];

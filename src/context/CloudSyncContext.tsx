@@ -3,7 +3,7 @@ import { useAuth } from './AuthContext';
 import { authErrorMessage } from '../lib/authErrors';
 import { createLegacySnapshot } from '../lib/legacySnapshot';
 import { importLegacySnapshot } from '../services/legacyImportService';
-import { useStore } from '../store/StoreContext';
+import { loadStore } from '../lib/storage';
 
 export interface CloudSyncState {
   status: 'idle' | 'syncing' | 'synced' | 'failed';
@@ -16,48 +16,48 @@ const CloudSyncContext = createContext<CloudSyncState | null>(null);
 
 export function CloudSyncProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  const { store } = useStore();
-  const profileRef = useRef(store.profile);
+  const activeUserId = useRef<string | undefined>(user?.id);
+  const generation = useRef(0);
   const [status, setStatus] = useState<CloudSyncState['status']>('idle');
   const [message, setMessage] = useState<string | null>(null);
   const [historyCount, setHistoryCount] = useState(0);
   const userId = user?.id;
-  profileRef.current = store.profile;
+  activeUserId.current = userId;
 
   const retry = useCallback(async () => {
     if (!userId) {
-      setStatus('idle');
-      setMessage(null);
       return;
     }
+    const requestGeneration = ++generation.current;
     setStatus('syncing');
     setMessage(null);
     try {
-      const snapshot = createLegacySnapshot(profileRef.current);
+      const snapshot = createLegacySnapshot(loadStore().profile);
       if (snapshot.history.length === 0 && snapshot.totals.questions === 0) {
+        if (generation.current !== requestGeneration || activeUserId.current !== userId) return;
         setStatus('synced');
         setHistoryCount(0);
         setMessage('Keine lokalen Altdaten zum Importieren gefunden.');
         return;
       }
       const result = await importLegacySnapshot(snapshot);
+      if (generation.current !== requestGeneration || activeUserId.current !== userId) return;
       setStatus('synced');
       setHistoryCount(result.historyCount);
       setMessage(result.duplicate ? 'Deine lokalen Statistiken sind bereits sicher importiert.' : 'Lokale Statistiken wurden privat importiert; sie fließen nicht in öffentliche Ranglisten ein.');
     } catch (error) {
+      if (generation.current !== requestGeneration || activeUserId.current !== userId) return;
       setStatus('failed');
       setMessage(authErrorMessage(error));
     }
   }, [userId]);
 
   useEffect(() => {
-    if (userId) void retry();
-    else {
-      setStatus('idle');
-      setMessage(null);
-      setHistoryCount(0);
-    }
-  }, [retry, userId]);
+    generation.current += 1;
+    setStatus('idle');
+    setMessage(null);
+    setHistoryCount(0);
+  }, [userId]);
 
   return <CloudSyncContext.Provider value={{ status, message, historyCount, retry }}>{children}</CloudSyncContext.Provider>;
 }

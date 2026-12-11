@@ -73,6 +73,17 @@ const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard', 'expert'];
 const MAX_PROFILE_XP = 1_000_000_000_000;
 let storageWarningShown = false;
 
+export interface AccountStoreCache {
+  userId: string;
+  revision: number;
+  pending: boolean;
+  store: Store;
+}
+
+function accountStorageKey(userId: string) {
+  return `${KEY}:account:${encodeURIComponent(userId)}`;
+}
+
 export const todayKey = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -309,6 +320,41 @@ export function saveStore(s: Store) {
     localStorage.setItem(KEY, JSON.stringify(s));
   } catch (error) {
     warnStorage('Fortschritt konnte nicht gespeichert werden.', error);
+  }
+}
+
+export function loadAccountStoreCache(userId: string): AccountStoreCache | null {
+  try {
+    const raw = localStorage.getItem(accountStorageKey(userId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      !isRecord(parsed)
+      || parsed.version !== 1
+      || parsed.userId !== userId
+      || typeof parsed.revision !== 'number'
+      || !Number.isSafeInteger(parsed.revision)
+      || parsed.revision < 0
+      || typeof parsed.pending !== 'boolean'
+      || !isRecord(parsed.store)
+    ) return null;
+    return {
+      userId,
+      revision: parsed.revision,
+      pending: parsed.pending,
+      store: sanitizeStore(parsed.store),
+    };
+  } catch (error) {
+    warnStorage('Der lokale Kontospielstand konnte nicht geladen werden.', error);
+    return null;
+  }
+}
+
+export function saveAccountStoreCache(userId: string, store: Store, revision: number, pending: boolean) {
+  try {
+    localStorage.setItem(accountStorageKey(userId), JSON.stringify({ version: 1, userId, revision, pending, store }));
+  } catch (error) {
+    warnStorage('Der lokale Kontospielstand konnte nicht gesichert werden.', error);
   }
 }
 

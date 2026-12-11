@@ -33,9 +33,11 @@ The build is written to `dist/`.
 
 ## Data and privacy
 
-Profile data, settings, statistics, achievements, and game history are saved in the browser's `localStorage` under `flagora:v1`. Data belongs to the current browser and origin; it is not sent to or shared with a backend.
+Guest profile data, settings, statistics, achievements, and game history stay in the browser under `flagora:v1`. An authenticated account loads and saves a separate progress document scoped to its Supabase user ID; its offline cache is stored under a user-specific local-storage key. Switching accounts never reads another account's cache, and guest data is not automatically imported. The profile page offers an explicitly confirmed import of guest history as a separate, unverified archive.
 
-The leaderboard is local-only. It aggregates saved runs from the current browser/device and does not contain a shared or global ranking. Clearing site data removes the saved data.
+The private account-progress table is separate from the existing public leaderboard RPCs. The snapshot is client-synchronized private profile data, not proof that a game result is legitimate; do not use its XP, scores, or history as authoritative competitive values. Server-verified run handling is not part of this migration.
+
+Before enabling account progress on a Supabase project, apply `supabase/migrations/20261211230000_account_progress.sql`. This migration is source-only and has not been applied to a local or remote database by this change.
 
 Flag images are loaded from the external [FlagCDN](https://flagcdn.com/) service. An internet connection is therefore required to display flags.
 

@@ -45,6 +45,7 @@ export default function ProfilePage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [confirmingImport, setConfirmingImport] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -235,14 +236,25 @@ export default function ProfilePage() {
         <section className="card border-amber-200/10 p-5 sm:p-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
-              <p className="eyebrow">Lokale Datenübernahme</p>
-              <h2 className="mt-1 font-display text-lg font-semibold text-white">Cloud-Synchronisierung</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-400">{cloudSync.message ?? 'Lokale Statistiken bleiben auf diesem Gerät und können privat in dein Konto übernommen werden.'}</p>
+              <p className="eyebrow">Optionaler Gastimport</p>
+              <h2 className="mt-1 font-display text-lg font-semibold text-white">Lokalen Verlauf importieren</h2>
+              <p className="mt-1 text-sm leading-6 text-slate-400">{cloudSync.message ?? 'Gastdaten werden nicht automatisch mit diesem Konto vermischt. Ein bestätigter Import speichert den lokalen Verlauf separat als privates Archiv.'}</p>
               {cloudSync.status === 'synced' && cloudSync.historyCount > 0 && <p className="mt-1 text-xs text-slate-500">{cloudSync.historyCount} lokale Runden als nicht verifiziertes Archiv gespeichert.</p>}
             </div>
-            <button type="button" onClick={() => void cloudSync.retry()} disabled={cloudSync.status === 'syncing'} className="btn btn-secondary shrink-0 disabled:opacity-50">
-              <Cloud size={16} /> {cloudSync.status === 'syncing' ? 'Synchronisiert …' : cloudSync.status === 'failed' ? 'Erneut versuchen' : 'Jetzt synchronisieren'}
-            </button>
+            {confirmingImport ? (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => { setConfirmingImport(false); void cloudSync.retry(); }} disabled={cloudSync.status === 'syncing'} className="btn btn-secondary shrink-0 disabled:opacity-50">
+                  <Cloud size={16} /> {cloudSync.status === 'syncing' ? 'Wird importiert …' : 'Gastverlauf importieren'}
+                </button>
+                <button type="button" onClick={() => setConfirmingImport(false)} disabled={cloudSync.status === 'syncing'} className="btn btn-ghost shrink-0 disabled:opacity-50">
+                  Abbrechen
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={() => setConfirmingImport(true)} disabled={cloudSync.status === 'syncing'} className="btn btn-secondary shrink-0 disabled:opacity-50">
+                <Cloud size={16} /> {cloudSync.status === 'failed' ? 'Import erneut versuchen' : 'Gastimport prüfen'}
+              </button>
+            )}
           </div>
           {cloudSync.status === 'failed' && <p role="alert" className="mt-3 text-xs text-amber-200">Deine lokalen Daten wurden nicht gelöscht. Behebe die Verbindung und starte den Import erneut.</p>}
         </section>

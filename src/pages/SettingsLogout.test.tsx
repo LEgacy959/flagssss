@@ -101,10 +101,10 @@ it('logs out from settings, returns home, and preserves local game data', async 
           router.MemoryRouter,
           { initialEntries: ['/settings'], future: { v7_startTransition: true, v7_relativeSplatPath: true } },
           createElement(
-            StoreProvider,
+            AuthProvider,
             null,
             createElement(
-              AuthProvider,
+              StoreProvider,
               null,
               createElement(CurrentPath),
               createElement(

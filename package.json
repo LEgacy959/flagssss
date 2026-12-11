@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/data/countries.test.ts src/lib/game.test.ts src/lib/storage.test.ts src/lib/runValidation.test.ts src/lib/legacySnapshot.test.ts src/lib/authErrors.test.ts src/lib/avatarImage.test.ts src/services/avatarFlow.test.tsx src/components/RankedAvatar.test.tsx src/pages/RankingProfile.test.tsx src/pages/SettingsLogout.test.tsx supabase/functions/_shared/avatar.test.ts supabase/functions/avatar-storage/handler.test.ts"
+    "test": "tsx --test src/data/countries.test.ts src/lib/game.test.ts src/lib/storage.test.ts src/lib/runValidation.test.ts src/lib/legacySnapshot.test.ts src/lib/authErrors.test.ts src/lib/avatarImage.test.ts src/services/avatarFlow.test.tsx src/components/RankedAvatar.test.tsx src/pages/RankingProfile.test.tsx src/pages/SettingsLogout.test.tsx src/store/AccountProgress.test.tsx supabase/functions/_shared/avatar.test.ts supabase/functions/avatar-storage/handler.test.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
