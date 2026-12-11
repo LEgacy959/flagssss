@@ -130,6 +130,12 @@ async function uploadAvatar(
     throw new Error('Could not generate a valid avatar filename.');
   }
 
+  const { error: registrationError } = await admin.rpc('register_avatar_upload', {
+    p_user_id: userId,
+    p_path: path,
+  });
+  if (registrationError) throw registrationError;
+
   const bucket = admin.storage.from(PROFILE_AVATAR_BUCKET);
   const { error: uploadError } = await bucket.upload(path, bytes, {
     cacheControl: '31536000',
@@ -138,43 +144,21 @@ async function uploadAvatar(
   });
   if (uploadError) throw uploadError;
 
-  let updateQuery = admin
-    .from('profiles')
-    .update({ avatar_path: path })
-    .eq('id', userId);
-  updateQuery = previousPath === null
-    ? updateQuery.is('avatar_path', null)
-    : updateQuery.eq('avatar_path', previousPath);
-  const { data: updatedProfile, error: profileError } = await updateQuery.select('id, avatar_path').maybeSingle();
-
+  const { data: committed, error: profileError } = await admin.rpc('commit_avatar_change', {
+    p_user_id: userId,
+    p_expected_path: previousPath,
+    p_new_path: path,
+  });
   if (profileError) {
     console.error('FLAGORA could not confirm the avatar profile update');
-    throw new ApiError('Das Profilbild konnte nicht bestätigt werden. Bitte lade das Profil neu; möglicherweise ist eine spätere Speicherbereinigung nötig.', 500);
+    throw new ApiError('Das Profilbild konnte nicht bestätigt werden. Bitte lade das Profil neu; eine Bereinigung ist vorgemerkt.', 500);
   }
-  if (!updatedProfile) {
-    const { error: cleanupError } = await bucket.remove([path]);
-    if (cleanupError) {
-      console.error('FLAGORA could not clean up an unlinked avatar upload');
-      throw new ApiError('Das Profilbild wurde geändert; ein nicht verknüpftes Bild konnte nicht entfernt werden. Bitte kontaktiere den Support.', 500);
-    }
+  if (committed !== true) {
     throw new ApiError('Das Profilbild wurde zwischenzeitlich geändert. Lade das Profil neu.', 409);
   }
-  if (updatedProfile.avatar_path !== path) {
-    console.error('FLAGORA avatar profile update returned a different path');
-    throw new ApiError('Das Profilbild wurde im Profil nicht gespeichert. Bitte lade das Profil neu und kontaktiere den Support.', 500);
-  }
-
   if (previousPath) {
-    const { error: cleanupError } = await bucket.remove([previousPath]);
-    if (cleanupError) {
-      console.error('FLAGORA could not remove a replaced avatar');
-      return jsonResponse({
-        path,
-        warning: 'Das neue Profilbild ist gespeichert; das alte Bild konnte nicht entfernt werden.',
-      });
-    }
+    return jsonResponse({ path, warning: 'Das alte Profilbild wird im Hintergrund gelöscht.' });
   }
-
   return jsonResponse({ path });
 }
 
@@ -193,28 +177,20 @@ async function removeAvatar(
     throw new ApiError('Das Profilbild wurde zwischenzeitlich geändert. Lade das Profil neu.', 409);
   }
 
-  const { data: clearedProfile, error: clearError } = await admin
-    .from('profiles')
-    .update({ avatar_path: null })
-    .eq('id', userId)
-    .eq('avatar_path', pathValue)
-    .select('id')
-    .maybeSingle();
+  const { data: clearedProfile, error: clearError } = await admin.rpc('commit_avatar_change', {
+    p_user_id: userId,
+    p_expected_path: pathValue,
+    p_new_path: null,
+  });
   if (clearError) throw clearError;
-  if (!clearedProfile) {
+  if (clearedProfile !== true) {
     throw new ApiError('Das Profilbild wurde zwischenzeitlich geändert. Lade das Profil neu.', 409);
   }
 
-  const { error: removeError } = await admin.storage.from(PROFILE_AVATAR_BUCKET).remove([pathValue]);
-  if (removeError) {
-    console.error('FLAGORA could not confirm removal of an unlinked avatar');
-    return jsonResponse({
-      removed: true,
-      warning: 'Das Profilbild wurde aus dem Profil entfernt, aber die Löschung der öffentlichen Datei konnte nicht bestätigt werden. Bitte kontaktiere den Support.',
-    });
-  }
-
-  return jsonResponse({ removed: true });
+  return jsonResponse({
+    removed: true,
+    warning: 'Das Profilbild wurde entfernt und wird im Hintergrund aus dem öffentlichen Speicher gelöscht.',
+  });
 }
 
 export function createAvatarHandler(dependencies: {

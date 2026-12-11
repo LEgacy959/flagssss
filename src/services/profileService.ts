@@ -64,13 +64,19 @@ export async function getPublicProfile(userId: string): Promise<PublicProfile | 
   if (error) throw error;
   if (!data) return null;
   if (data.avatar_path === undefined) {
-    const { data: profile, error: profileError } = await requireSupabase()
-      .from('profiles')
-      .select('avatar_path')
-      .eq('id', userId)
-      .single();
-    if (profileError) throw profileError;
-    return { ...data, avatar_path: profile.avatar_path, avatar_key: requireAvatarKey(data.avatar_key) };
+    let avatarPath: string | null = null;
+    try {
+      const { data: profile, error: profileError } = await requireSupabase()
+        .from('profiles')
+        .select('avatar_path')
+        .eq('id', userId)
+        .single();
+      if (profileError) throw profileError;
+      avatarPath = profile.avatar_path;
+    } catch (profileError) {
+      console.warn('FLAGORA: Das öffentliche Profilbild konnte nicht geladen werden.', profileError);
+    }
+    return { ...data, avatar_path: avatarPath, avatar_key: requireAvatarKey(data.avatar_key) };
   }
   return { ...data, avatar_path: data.avatar_path, avatar_key: requireAvatarKey(data.avatar_key) };
 }

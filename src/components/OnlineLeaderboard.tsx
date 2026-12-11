@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CONTINENTS } from '../data/countries';
@@ -25,9 +25,9 @@ interface SelectedScope {
   key: string;
 }
 
-function selectedScope(value: string): SelectedScope {
+function selectedScope(value: string, today: string): SelectedScope {
   const [scope, key = ''] = value.split(':');
-  if (scope === 'overall' || scope === 'daily') return { scope, key: scope === 'daily' ? new Date().toISOString().slice(0, 10) : '' };
+  if (scope === 'overall' || scope === 'daily') return { scope, key: scope === 'daily' ? today : '' };
   if (scope === 'continent' && CONTINENTS.some((continent) => continent.id === key)) return { scope, key };
   if (scope === 'mode' && MODES.some(([mode]) => mode === key)) return { scope, key };
   return { scope: 'overall', key: '' };
@@ -78,14 +78,42 @@ export function OnlineLeaderboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
-  const scope = useMemo(() => selectedScope(scopeValue), [scopeValue]);
+  const [today, setToday] = useState(() => new Date().toISOString().slice(0, 10));
+  const todayRef = useRef(today);
+  const [avatarWarning, setAvatarWarning] = useState(false);
+  const scope = useMemo(() => selectedScope(scopeValue, today), [scopeValue, today]);
   const userId = user?.id;
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refreshDay = () => {
+      const now = new Date();
+      const day = now.toISOString().slice(0, 10);
+      if (todayRef.current !== day) {
+        todayRef.current = day;
+        if (scopeValue === 'daily') setPage(0);
+        setToday(day);
+      }
+      clearTimeout(timer);
+      const nextDay = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
+      timer = setTimeout(refreshDay, Math.max(100, nextDay - now.getTime() + 50));
+    };
+    refreshDay();
+    if (typeof window !== 'undefined') window.addEventListener('focus', refreshDay);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', refreshDay);
+    return () => {
+      clearTimeout(timer);
+      if (typeof window !== 'undefined') window.removeEventListener('focus', refreshDay);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', refreshDay);
+    };
+  }, [scopeValue]);
 
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     setLoading(true);
     setError(null);
+    setAvatarWarning(false);
     setRows([]);
     setMyRank(null);
     Promise.all([
@@ -94,7 +122,8 @@ export function OnlineLeaderboard() {
     ])
       .then(([leaderboard, rank]) => {
         if (!active) return;
-        setRows(leaderboard);
+        setRows(leaderboard.rows);
+        setAvatarWarning(leaderboard.avatarWarning);
         setMyRank(rank);
       })
       .catch((requestError: unknown) => {
@@ -147,7 +176,7 @@ export function OnlineLeaderboard() {
             className="input w-full"
           >
             <option value="overall">Gesamt · alle Modi</option>
-            <option value={`daily:${new Date().toISOString().slice(0, 10)}`}>Daily Challenge · Heute</option>
+            <option value="daily">Daily Challenge · Heute</option>
             {MODES.map(([mode, label]) => <option key={mode} value={`mode:${mode}`}>{label}</option>)}
             {CONTINENTS.map((continent) => <option key={continent.id} value={`continent:${continent.id}`}>Kontinent · {continent.de}</option>)}
           </select>
@@ -161,18 +190,27 @@ export function OnlineLeaderboard() {
         </form>
       </div>
 
+      {avatarWarning && <p role="status" className="text-sm text-amber-200">Einige Profilbilder konnten nicht geladen werden. Die Ranglistenwerte bleiben unverändert.</p>}
       {loading ? (
         <div role="status" className="card p-10 text-center text-sm text-slate-400">Rangliste wird geladen …</div>
       ) : error ? (
         <div role="alert" className="rounded-xl border border-rose-300/15 bg-rose-300/[0.06] p-3 text-sm text-rose-200">
           <p>Die globale Rangliste konnte nicht geladen werden: {error}</p>
-          <button type="button" className="btn btn-ghost mt-2" onClick={() => setRetry((value) => value + 1)}>Erneut versuchen</button>
+          <button type="button" className="btn btn-ghost mt-2" onClick={() => {
+            const day = new Date().toISOString().slice(0, 10);
+            if (todayRef.current !== day) {
+              todayRef.current = day;
+              if (scopeValue === 'daily') setPage(0);
+              setToday(day);
+            }
+            setRetry((value) => value + 1);
+          }}>Erneut versuchen</button>
         </div>
-      ) : rows.length === 0 ? (
-        <Empty icon={<Trophy size={38} />} title="Noch keine Einträge" text="Für diese Auswahl sind keine Cloud-Ergebnisse vorhanden." />
       ) : (
         <>
-          <OnlineLeaderboardRows rows={rows} userId={user?.id} scope={scope.scope} />
+          {rows.length === 0
+            ? <Empty icon={<Trophy size={38} />} title="Noch keine Einträge" text="Für diese Auswahl sind keine Cloud-Ergebnisse vorhanden." />
+            : <OnlineLeaderboardRows rows={rows} userId={user?.id} scope={scope.scope} />}
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs text-slate-500">Seite {page + 1} · {search ? 'Spielersuche' : 'Top 100'}</p>
             <div className="flex gap-2">

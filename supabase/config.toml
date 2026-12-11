@@ -2,3 +2,6 @@ project_id = "flagora"
 
 [functions.avatar-storage]
 verify_jwt = true
+
+[functions.avatar-cleanup]
+verify_jwt = false

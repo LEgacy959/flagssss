@@ -23,6 +23,11 @@ export interface PlayerRank {
   games_played: number;
 }
 
+export interface LeaderboardPage {
+  rows: LeaderboardRow[];
+  avatarWarning: boolean;
+}
+
 function requireSupabase() {
   if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
   return supabase;
@@ -34,7 +39,7 @@ export async function getLeaderboardPage(
   search: string,
   limit: number,
   offset: number,
-): Promise<LeaderboardRow[]> {
+): Promise<LeaderboardPage> {
   const { data, error } = await requireSupabase().rpc('get_leaderboard_page', {
     p_scope: scope,
     p_scope_key: scopeKey,
@@ -45,22 +50,32 @@ export async function getLeaderboardPage(
   if (error) throw error;
   const missingPaths = data.filter((row) => row.avatar_path === undefined);
   let avatarPaths = new Map<string, string | null>();
+  let avatarWarning = false;
   if (missingPaths.length) {
-    const { data: profiles, error: profileError } = await requireSupabase()
-      .from('profiles')
-      .select('id, avatar_path')
-      .in('id', missingPaths.map((row) => row.user_id));
-    if (profileError) throw profileError;
-    avatarPaths = new Map(profiles.map((profile) => [profile.id, profile.avatar_path]));
-    if (missingPaths.some((row) => !avatarPaths.has(row.user_id))) {
-      throw new Error('Die Profilbilder der Rangliste konnten nicht geladen werden.');
+    try {
+      const { data: profiles, error: profileError } = await requireSupabase()
+        .from('profiles')
+        .select('id, avatar_path')
+        .in('id', missingPaths.map((row) => row.user_id));
+      if (profileError) throw profileError;
+      avatarPaths = new Map(profiles.map((profile) => [profile.id, profile.avatar_path]));
+      if (missingPaths.some((row) => !avatarPaths.has(row.user_id))) {
+        console.warn('FLAGORA: Einige Ranglistenprofile sind nicht verfügbar.');
+        avatarWarning = true;
+      }
+    } catch (profileError) {
+      console.warn('FLAGORA: Profilbilder der Rangliste konnten nicht geladen werden.', profileError);
+      avatarWarning = true;
     }
   }
-  return data.map((row) => ({
-    ...row,
-    avatar_path: row.avatar_path === undefined ? avatarPaths.get(row.user_id) ?? null : row.avatar_path,
-    avatar_key: requireAvatarKey(row.avatar_key),
-  }));
+  return {
+    rows: data.map((row) => ({
+      ...row,
+      avatar_path: row.avatar_path === undefined ? avatarPaths.get(row.user_id) ?? null : row.avatar_path,
+      avatar_key: requireAvatarKey(row.avatar_key),
+    })),
+    avatarWarning,
+  };
 }
 
 export async function getMyLeaderboardRank(scope: LeaderboardScope, scopeKey: string): Promise<PlayerRank | null> {

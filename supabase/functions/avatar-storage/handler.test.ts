@@ -4,15 +4,19 @@ import { createClient, type User } from '@supabase/supabase-js';
 import { Image } from 'imagescript';
 import { ApiError } from '../_shared/http.ts';
 import { createAvatarHandler } from './handler.ts';
+import { createAvatarCleanupHandler } from '../avatar-cleanup/handler.ts';
 
 const USER_ID = '123e4567-e89b-42d3-a456-426614174000';
 const OTHER_ID = '323e4567-e89b-42d3-a456-426614174000';
 const FILE_ID = '523e4567-e89b-42d3-a456-426614174000';
 const user: User = { id: USER_ID, aud: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-01-01T00:00:00Z' };
 
-function setup(options: { failDelete?: boolean; failUpload?: boolean; discardProfileUpdate?: boolean } = {}) {
+function setup(options: { failDelete?: boolean; failUpload?: boolean; uploadThenFail?: boolean; failCommit?: boolean; commitThenFail?: boolean; failFinish?: boolean } = {}) {
   let avatarPath: string | null = null;
+  let failDelete = options.failDelete ?? false;
+  let failFinish = options.failFinish ?? false;
   const files = new Set<string>();
+  const queue = new Map<string, { userId: string; token: string }>();
   const bucketNames: string[] = [];
   let requests = 0;
   const fetchMock: typeof fetch = async (input, init) => {
@@ -22,15 +26,32 @@ function setup(options: { failDelete?: boolean; failUpload?: boolean; discardPro
     if (url.pathname === '/rest/v1/profiles') {
       assert.equal(url.searchParams.get('id'), `eq.${USER_ID}`);
       if (method === 'GET') return new Response(JSON.stringify([{ id: USER_ID, avatar_path: avatarPath }]), { headers });
-      if (method === 'PATCH') {
-        const condition = url.searchParams.get('avatar_path');
-        if (condition !== (avatarPath === null ? 'is.null' : `eq.${avatarPath}`)) {
-          return new Response('[]', { headers });
-        }
-        const payload = JSON.parse(String(init?.body)) as { avatar_path: string | null };
-        if (!options.discardProfileUpdate) avatarPath = payload.avatar_path;
-        return new Response(JSON.stringify([{ id: USER_ID, avatar_path: avatarPath }]), { headers });
-      }
+    }
+    if (url.pathname === '/rest/v1/rpc/register_avatar_upload') {
+      const body = JSON.parse(String(init?.body)) as { p_user_id: string; p_path: string };
+      assert.equal(body.p_user_id, USER_ID);
+      queue.set(body.p_path, { userId: body.p_user_id, token: FILE_ID });
+      return Response.json(null);
+    }
+    if (url.pathname === '/rest/v1/rpc/commit_avatar_change') {
+      const body = JSON.parse(String(init?.body)) as { p_user_id: string; p_expected_path: string | null; p_new_path: string | null };
+      assert.equal(body.p_user_id, USER_ID);
+      if (options.failCommit) return Response.json({ message: 'database unavailable' }, { status: 503 });
+      if (body.p_expected_path !== avatarPath || (body.p_new_path && !queue.has(body.p_new_path))) return Response.json(false);
+      if (avatarPath) queue.set(avatarPath, { userId: USER_ID, token: FILE_ID });
+      avatarPath = body.p_new_path;
+      if (avatarPath) queue.delete(avatarPath);
+      if (options.commitThenFail) return Response.json({ message: 'response lost' }, { status: 503 });
+      return Response.json(true);
+    }
+    if (url.pathname === '/rest/v1/rpc/claim_avatar_cleanup') {
+      return Response.json([...queue].filter(([path]) => path !== avatarPath).map(([path, item]) => ({
+        path, user_id: item.userId, claim_token: item.token,
+      })));
+    }
+    if (url.pathname === '/rest/v1/rpc/finish_avatar_cleanup') {
+      if (failFinish) return Response.json({ message: 'database unavailable' }, { status: 503 });
+      return Response.json(true);
     }
     if (url.pathname.startsWith('/storage/v1/object/')) {
       const suffix = decodeURIComponent(url.pathname.slice('/storage/v1/object/'.length));
@@ -42,10 +63,13 @@ function setup(options: { failDelete?: boolean; failUpload?: boolean; discardPro
           return new Response(JSON.stringify({ message: 'storage unavailable' }), { status: 503, headers });
         }
         files.add(suffix.slice(slash + 1));
+        if (options.uploadThenFail) {
+          return new Response(JSON.stringify({ message: 'upload response lost' }), { status: 503, headers });
+        }
         return new Response(JSON.stringify({ Key: suffix }), { headers });
       }
       if (method === 'DELETE' && slash === -1) {
-        if (options.failDelete) {
+        if (failDelete) {
           return new Response(JSON.stringify({ message: 'storage unavailable' }), { status: 503, headers });
         }
         const body = JSON.parse(String(init?.body)) as { prefixes: string[] };
@@ -72,9 +96,20 @@ function setup(options: { failDelete?: boolean; failUpload?: boolean; discardPro
     },
     decode: (image) => Image.decode(image, { maxPixels: 512 * 512, threads: 1 }),
   });
-  return { admin, handler, files, bucketNames, getAvatarPath: () => avatarPath };
+  return {
+    admin, handler, files, queue, bucketNames, getAvatarPath: () => avatarPath,
+    setFailDelete: (value: boolean) => { failDelete = value; },
+    setFailFinish: (value: boolean) => { failFinish = value; },
+  };
 }
 
+async function cleanup(context: ReturnType<typeof setup>) {
+  const secret = 'a'.repeat(32);
+  const handler = createAvatarCleanupHandler({ secret, admin: context.admin });
+  return handler(new Request('https://example.test/avatar-cleanup', {
+    method: 'POST', headers: { 'x-avatar-cleanup-secret': secret },
+  }));
+}
 function uploadRequest(image: Blob, previousPath = ''): Request {
   const form = new FormData();
   form.set('action', 'upload');
@@ -197,23 +232,32 @@ describe('avatar-storage Edge Function handler', () => {
     const nextPath = (await replacement.json()).path as string;
     assert.notEqual(nextPath, firstPath);
     assert.equal(context.getAvatarPath(), nextPath);
+    assert.equal(context.queue.has(firstPath), true);
+    assert.equal(context.files.has(nextPath), true);
+    assert.equal((await cleanup(context)).status, 200);
     assert.equal(context.files.has(firstPath), false);
     assert.equal(context.files.has(nextPath), true);
 
     const removed = await context.handler(deleteRequest(nextPath));
     assert.equal(removed.status, 200);
     assert.equal(context.getAvatarPath(), null);
+    assert.equal(context.queue.has(nextPath), true);
+    assert.equal((await cleanup(context)).status, 200);
     assert.equal(context.files.size, 0);
     assert.deepEqual(new Set(context.bucketNames), new Set(['flagora-profile-avatars']));
   });
 
-  it('does not report success when the database did not persist the uploaded avatar path', async () => {
-    const context = setup({ discardProfileUpdate: true });
+  it('retains the upload in the cleanup queue if the profile update fails', async () => {
+    const context = setup({ failCommit: true });
     const bytes = await new Image(512, 512).encodeWebP({ quality: 80, threads: 1 });
     const response = await context.handler(uploadRequest(new Blob([bytes], { type: 'image/webp' })));
     assert.equal(response.status, 500);
-    assert.match((await response.json()).error, /nicht.*gespeichert/i);
+    assert.match((await response.json()).error, /Bereinigung/);
     assert.equal(context.getAvatarPath(), null);
+    assert.equal(context.files.size, 1);
+    assert.equal(context.queue.size, 1);
+    assert.equal((await cleanup(context)).status, 200);
+    assert.equal(context.files.size, 0);
   });
 
   it('does not update the profile when storage upload fails', async () => {
@@ -224,6 +268,29 @@ describe('avatar-storage Edge Function handler', () => {
     assert.match((await response.json()).error, /Profilbild/);
     assert.equal(context.getAvatarPath(), null);
     assert.equal(context.files.size, 0);
+  });
+
+  it('cleans an upload stored before its response was lost', async () => {
+    const context = setup({ uploadThenFail: true });
+    const bytes = await new Image(512, 512).encodeWebP({ quality: 80, threads: 1 });
+    const response = await context.handler(uploadRequest(new Blob([bytes], { type: 'image/webp' })));
+    assert.equal(response.status, 500);
+    assert.equal(context.getAvatarPath(), null);
+    assert.equal(context.files.size, 1);
+    assert.equal(context.queue.size, 1);
+    assert.equal((await cleanup(context)).status, 200);
+    assert.equal(context.files.size, 0);
+  });
+
+  it('reports an unconfirmed cleanup and permits a later retry', async () => {
+    const context = setup({ uploadThenFail: true, failFinish: true });
+    const bytes = await new Image(512, 512).encodeWebP({ quality: 80, threads: 1 });
+    await context.handler(uploadRequest(new Blob([bytes], { type: 'image/webp' })));
+    assert.equal((await cleanup(context)).status, 503);
+    assert.equal(context.files.size, 0);
+    assert.equal(context.queue.size, 1);
+    context.setFailFinish(false);
+    assert.equal((await cleanup(context)).status, 200);
   });
 
   it('rejects unauthenticated, foreign, traversal, invalid image, and rate-limited requests', async () => {
@@ -256,7 +323,7 @@ describe('avatar-storage Edge Function handler', () => {
     assert.equal(context.getAvatarPath(), null);
   });
 
-  it('warns when the profile was cleared but storage deletion cannot be confirmed', async () => {
+  it('retries failed deletions without deleting the current avatar', async () => {
     const context = setup({ failDelete: true });
     const bytes = await new Image(512, 512).encodeWebP({ quality: 80, threads: 1 });
     const uploaded = await context.handler(uploadRequest(new Blob([bytes], { type: 'image/webp' })));
@@ -264,8 +331,38 @@ describe('avatar-storage Edge Function handler', () => {
     const response = await context.handler(deleteRequest(path));
     const result = await response.json() as { removed: boolean; warning: string };
     assert.equal(result.removed, true);
-    assert.match(result.warning, /Löschung.*nicht bestätigt/);
+    assert.match(result.warning, /Hintergrund/);
     assert.equal(context.getAvatarPath(), null);
     assert.equal(context.files.has(path), true);
+    assert.equal((await cleanup(context)).status, 503);
+    assert.equal(context.files.has(path), true);
+    context.setFailDelete(false);
+    assert.equal((await cleanup(context)).status, 200);
+    assert.equal(context.files.has(path), false);
+  });
+
+  it('does not queue a successfully committed avatar when the response is lost', async () => {
+    const context = setup({ commitThenFail: true });
+    const bytes = await new Image(512, 512).encodeWebP({ quality: 80, threads: 1 });
+    const response = await context.handler(uploadRequest(new Blob([bytes], { type: 'image/webp' })));
+    assert.equal(response.status, 500);
+    const path = context.getAvatarPath();
+    assert.ok(path);
+    assert.equal(context.queue.has(path), false);
+    assert.equal((await cleanup(context)).status, 200);
+    assert.equal(context.files.has(path), true);
+  });
+
+  it('requires the cleanup secret and rejects paths not owned by the queued user', async () => {
+    const context = setup();
+    const secret = 'a'.repeat(32);
+    const handler = createAvatarCleanupHandler({ secret, admin: context.admin });
+    const unauthorized = await handler(new Request('https://example.test/avatar-cleanup', { method: 'POST' }));
+    assert.equal(unauthorized.status, 401);
+    const foreign = `${OTHER_ID}/${FILE_ID}.webp`;
+    context.files.add(foreign);
+    context.queue.set(foreign, { userId: USER_ID, token: FILE_ID });
+    assert.equal((await cleanup(context)).status, 503);
+    assert.equal(context.files.has(foreign), true);
   });
 });
