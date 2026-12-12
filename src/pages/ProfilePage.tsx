@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import { CalendarDays, Check, Cloud, Save, ShieldAlert, Swords } from 'lucide-react';
+import { CalendarDays, Check, Cloud, LogOut, Save, ShieldAlert, Swords } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Avatar } from '../components/Avatar';
 import { AvatarEditor } from '../components/AvatarEditor';
@@ -25,6 +25,69 @@ const MODE_LABELS: Record<GameRun['mode'], string> = {
 };
 
 export default function ProfilePage() {
+  const { userId } = useParams();
+
+  return (
+    <>
+      {!userId && <AccountSignOut />}
+      <ProfileContent />
+    </>
+  );
+}
+
+function AccountSignOut() {
+  const { enabled, loading: authLoading, user, signOut } = useAuth();
+  const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function handleSignOut() {
+    if (!user || signingOut) return;
+    setSigningOut(true);
+    setLogoutError(null);
+    try {
+      await signOut();
+      navigate('/', { replace: true });
+    } catch (error) {
+      setLogoutError(authErrorMessage(error));
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
+  if (!enabled || authLoading || (!user && !signingOut && !logoutError)) return null;
+
+  return (
+    <section className="card mx-auto mb-6 max-w-5xl space-y-4">
+      <h2 className="flex items-center gap-2 font-display text-lg font-semibold text-white">
+        <LogOut size={20} className="text-neon-cyan" /> Konto
+      </h2>
+      {user ? (
+        <p className="text-sm text-slate-400">
+          Angemeldet als <span className="text-slate-200">{user.email}</span>. Deine lokalen Spielstände bleiben beim Abmelden erhalten.
+        </p>
+      ) : signingOut ? (
+        <p className="text-sm text-slate-400">Deine Sitzung wird beendet. Lokale Spielstände bleiben erhalten.</p>
+      ) : (
+        <p className="text-sm text-slate-400">Der Abmeldevorgang konnte nicht vollständig abgeschlossen werden.</p>
+      )}
+      {logoutError && <p role="alert" className="rounded-xl border border-rose-300/15 bg-rose-300/[0.06] p-3 text-sm text-rose-200">{logoutError}</p>}
+      {(user || signingOut) && (
+        <button
+          type="button"
+          onClick={() => void handleSignOut()}
+          disabled={signingOut}
+          aria-busy={signingOut}
+          className="btn btn-secondary w-full justify-center border-rose-200/15 text-rose-200 hover:bg-rose-200/[0.06] disabled:cursor-wait disabled:opacity-50 sm:w-auto"
+        >
+          <LogOut size={16} /> {signingOut ? 'Wird abgemeldet …' : 'Abmelden'}
+        </button>
+      )}
+    </section>
+  );
+}
+
+function ProfileContent() {
   const { userId } = useParams();
   const { user, enabled, loading: authLoading } = useAuth();
   const cloudSync = useCloudSync();

@@ -26,7 +26,7 @@ function accessToken() {
   return `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.c2lnbmF0dXJl`;
 }
 
-it('logs out from settings, returns home, and preserves local game data', async () => {
+it('logs out from the account, returns home, and preserves local game data', async () => {
   const originalFetch = globalThis.fetch;
   const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
@@ -57,6 +57,12 @@ it('logs out from settings, returns home, and preserves local game data', async 
         finishLogout = resolve;
       });
     }
+    if (url.pathname.startsWith('/rest/v1/')) {
+      return new Response(JSON.stringify({ message: 'Profile unavailable' }), {
+        status: 500,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
     throw new Error(`Unexpected request: ${url.pathname}`);
   };
 
@@ -74,11 +80,13 @@ it('logs out from settings, returns home, and preserves local game data', async 
 
   let renderer: TestRenderer.ReactTestRenderer | undefined;
   try {
-    const [{ supabase }, { AuthProvider }, { StoreProvider }, { default: SettingsPage }, router] = await Promise.all([
+    const [{ supabase }, { AuthProvider }, { CloudSyncProvider }, { StoreProvider }, { default: SettingsPage }, { default: ProfilePage }, router] = await Promise.all([
       vite.ssrLoadModule('/src/lib/supabase.ts'),
       vite.ssrLoadModule('/src/context/AuthContext.tsx'),
+      vite.ssrLoadModule('/src/context/CloudSyncContext.tsx'),
       vite.ssrLoadModule('/src/store/StoreContext.tsx'),
       vite.ssrLoadModule('/src/pages/SettingsPage.tsx'),
+      vite.ssrLoadModule('/src/pages/ProfilePage.tsx'),
       vite.ssrLoadModule('react-router-dom'),
     ]);
     const { defaultStore } = await vite.ssrLoadModule('/src/lib/storage.ts');
@@ -91,7 +99,9 @@ it('logs out from settings, returns home, and preserves local game data', async 
     assert.ifError(setSessionError);
     assert.equal(sessionData.session?.user.id, USER_ID);
 
+    let navigate: (path: string) => void = () => { throw new Error('Router not ready'); };
     function CurrentPath() {
+      navigate = router.useNavigate();
       return createElement('output', null, router.useLocation().pathname);
     }
 
@@ -106,12 +116,18 @@ it('logs out from settings, returns home, and preserves local game data', async 
             createElement(
               AuthProvider,
               null,
-              createElement(CurrentPath),
               createElement(
-                router.Routes,
+                CloudSyncProvider,
                 null,
-                createElement(router.Route, { path: '/settings', element: createElement(SettingsPage) }),
-                createElement(router.Route, { path: '/', element: createElement('div') }),
+                createElement(CurrentPath),
+                createElement(
+                  router.Routes,
+                  null,
+                  createElement(router.Route, { path: '/settings', element: createElement(SettingsPage) }),
+                  createElement(router.Route, { path: '/profile', element: createElement(ProfilePage) }),
+                  createElement(router.Route, { path: '/players/:userId', element: createElement(ProfilePage) }),
+                  createElement(router.Route, { path: '/', element: createElement('div') }),
+                ),
               ),
             ),
           ),
@@ -120,8 +136,24 @@ it('logs out from settings, returns home, and preserves local game data', async 
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
 
+    assert.equal(renderer!.root.findAllByType('button').some((button) => button.children.includes('Abmelden')), false);
+    await act(async () => {
+      navigate('/players/123e4567-e89b-42d3-a456-426614174001');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    assert.equal(renderer!.root.findAllByType('button').some((button) => button.children.includes('Abmelden')), false);
+    await act(async () => {
+      navigate(`/players/${USER_ID}`);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    assert.equal(renderer!.root.findAllByType('button').some((button) => button.children.includes('Abmelden')), false);
+    await act(async () => {
+      navigate('/profile');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+
     const logoutButton = renderer!.root.findAllByType('button').find((button) => button.children.includes('Abmelden'));
-    assert.ok(logoutButton, `the authenticated settings page should show the logout button: ${JSON.stringify(renderer!.toJSON())}`);
+    assert.ok(logoutButton, 'the account page should show logout even if the profile could not load');
 
     await act(async () => {
       logoutButton.props.onClick();
@@ -141,8 +173,8 @@ it('logs out from settings, returns home, and preserves local game data', async 
       await new Promise((resolve) => setTimeout(resolve, 10));
     });
 
-    assert.match(renderer!.root.findByProps({ role: 'alert' }).children.join(''), /Verbindung zum Konto-Dienst ist fehlgeschlagen/);
-    assert.equal(renderer!.root.findByType('output').children[0], '/settings');
+    assert.ok(renderer!.root.findAllByProps({ role: 'alert' }).some((alert) => alert.children.join('').includes('Verbindung zum Konto-Dienst ist fehlgeschlagen')));
+    assert.equal(renderer!.root.findByType('output').children[0], '/profile');
     assert.equal((await supabase.auth.getSession()).data.session, null);
 
     await act(async () => {
@@ -161,6 +193,11 @@ it('logs out from settings, returns home, and preserves local game data', async 
     assert.equal(renderer!.root.findByType('output').children[0], '/');
     assert.equal((await supabase.auth.getSession()).data.session, null);
     assert.equal(storage.getItem('flagora:v1'), gameData);
+    await act(async () => {
+      navigate('/profile');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    });
+    assert.equal(renderer!.root.findAllByType('button').some((button) => button.children.includes('Abmelden')), false);
   } finally {
     if (renderer) {
       await act(async () => renderer!.unmount());
