@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { BarChart3, BookOpen, Cloud, Flag, Home, LogIn, Play, Settings, Trophy } from 'lucide-react';
+import { BarChart3, BookOpen, Cloud, Flag, Home, LogIn, Play, Settings, Trophy, Users } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
 import { levelInfo, rankFor } from '../lib/progress';
 import { Progress } from './ui';
@@ -11,6 +11,7 @@ const links = [
   { to: '/learn', label: 'Lernen', icon: BookOpen },
   { to: '/stats', label: 'Statistik', icon: BarChart3 },
   { to: '/ranking', label: 'Bestenliste', icon: Trophy },
+  { to: '/friends', label: 'Freunde', icon: Users },
   { to: '/settings', label: 'Einstellungen', icon: Settings },
 ];
 
@@ -36,7 +37,7 @@ export function Layout() {
       <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-ink-950/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Logo />
-          <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 xl:flex">
             {links.map((l) => (
               <NavLink
                 key={l.to}
@@ -75,15 +76,15 @@ export function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 lg:pb-12 lg:pt-8">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 xl:pb-12 lg:pt-8">
         <Outlet />
       </main>
 
-      <footer className="hidden border-t border-white/5 py-6 text-center text-xs text-slate-500 lg:block">
+      <footer className="hidden border-t border-white/5 py-6 text-center text-xs text-slate-500 xl:block">
         FLAGORA · Flaggen von flagcdn.com · Daten lokal in deinem Browser gespeichert
       </footer>
 
-      <nav aria-label="Mobile Navigation" className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Mobile Navigation" className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] xl:hidden">
         {links.map((l) => (
           <NavLink
             key={l.to}

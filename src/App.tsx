@@ -13,6 +13,7 @@ const Ranking = lazy(() => import('./pages/Ranking'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const AuthPage = lazy(() => import('./pages/AuthPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const Friends = lazy(() => import('./pages/Friends'));
 
 function Loader() {
   return (
@@ -44,6 +45,7 @@ export default function App() {
             <Route path="/learn" element={<Page><Learn /></Page>} />
             <Route path="/stats" element={<Page><Stats /></Page>} />
             <Route path="/ranking" element={<Page><Ranking /></Page>} />
+            <Route path="/friends" element={<Page><Friends /></Page>} />
             <Route path="/auth" element={<Page><AuthPage /></Page>} />
             <Route path="/profile" element={<Page><ProfilePage /></Page>} />
             <Route path="/players/:userId" element={<Page><ProfilePage /></Page>} />

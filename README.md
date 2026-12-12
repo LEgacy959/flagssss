@@ -31,6 +31,14 @@ npm run preview
 
 The build is written to `dist/`.
 
+## Friends
+
+The friends page is a preview. Search, requests and blocking are disabled;
+the preview does not call the friends backend. `friendsBackend` in
+`src/lib/features.ts` records its disabled status. Enabling the friends backend
+requires a separate implementation and a review of its server-side permissions;
+changing the flag alone does not activate it.
+
 ## Data and privacy
 
 Profile data, settings, statistics, achievements, and game history are saved in the browser's `localStorage` under `flagora:v1`. Data belongs to the current browser and origin; it is not sent to or shared with a backend.
