@@ -231,6 +231,7 @@ function DuelContent({ userId }: { userId: string }) {
                   <p role="status" className="text-center text-lg">Noch {remaining} Sekunden</p>
                   {country && remaining > 0 && (
                     <form onSubmit={answer} className="space-y-3">
+                      <img src={country.flag} alt="Welche Flagge ist das?" className="mx-auto max-h-40 w-auto rounded-lg" />
                       <label htmlFor="duel-answer" className="sr-only">Land</label>
                       <input id="duel-answer" className="input w-full" value={guess}
                         onChange={(event) => { setGuess(event.target.value); setShowSuggestions(true); setHighlighted(-1); }}

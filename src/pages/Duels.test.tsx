@@ -71,13 +71,13 @@ it('gates anonymous accounts and submits typed answers with the signed-in accoun
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     assert.match(JSON.stringify(renderer!.toJSON()), /Alice/);
-    assert.equal(renderer!.root.findAllByType('img').length, 0);
+    assert.match(renderer!.root.findByType('img').props.src, /\/de\.png$/);
     await act(async () => {
       renderer!.root.findByProps({ id: 'duel-answer' }).props.onChange({ target: { value: 'Deut' } });
     });
     assert.equal(renderer!.root.findByProps({ id: 'duel-answer' }).props['aria-expanded'], true);
-    assert.equal(renderer!.root.findAllByType('img').length, 0);
-    assert.doesNotMatch(JSON.stringify(renderer!.toJSON()), /flagcdn\.com/);
+    assert.match(renderer!.root.findByType('img').props.src, /\/de\.png$/);
+    assert.equal(renderer!.root.findByProps({ role: 'listbox' }).findAllByType('img').length, 0);
     const option = renderer!.root.findAllByProps({ role: 'option' }).find((item) => item.findByType('button').children.includes('Deutschland'));
     assert.ok(option);
     await act(async () => {
@@ -89,6 +89,7 @@ it('gates anonymous accounts and submits typed answers with the signed-in accoun
     assert.deepEqual(JSON.parse(answer!.body), { p_id: 'duel-1', p_index: 0, p_answer: 'deutschland' });
     assert.match(JSON.stringify(renderer!.toJSON()), /Leider falsch\./);
     assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
+    assert.match(renderer!.root.findByType('img').props.src, /\/fr\.png$/);
     await act(async () => {
       renderer!.root.findByProps({ id: 'duel-answer' }).props.onFocus();
     });
@@ -186,6 +187,7 @@ it('releases the challenger input after navigation and keeps it editable during 
     assert.ok(resolveAnswer);
     assert.notEqual(renderer!.root.findByProps({ id: 'duel-answer' }).props.disabled, true);
     assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
+    assert.match(renderer!.root.findByType('img').props.src, /\/de\.png$/);
     await act(async () => {
       renderer!.root.findByProps({ id: 'duel-answer' }).props.onFocus();
     });
@@ -198,6 +200,7 @@ it('releases the challenger input after navigation and keeps it editable during 
     });
     assert.equal(renderer!.root.findByProps({ id: 'duel-answer' }).props.value, 'Frankreich');
     assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
+    assert.match(renderer!.root.findByType('img').props.src, /\/de\.png$/);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     await vite.close();
