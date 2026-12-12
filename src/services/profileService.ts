@@ -45,6 +45,27 @@ export function requireAvatarKey(value: string): AvatarKey {
   return style.key;
 }
 
+export async function getPublicAvatarPaths(userIds: string[], signal?: AbortSignal): Promise<{ paths: Map<string, string | null>; warning: boolean }> {
+  const paths = new Map<string, string | null>();
+  try {
+    const query = requireSupabase()
+      .from('profiles')
+      .select('id, avatar_path')
+      .in('id', userIds);
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
+    if (error) throw error;
+    for (const profile of data) paths.set(profile.id, profile.avatar_path);
+    if (userIds.some((id) => !paths.has(id))) {
+      console.warn('FLAGORA: Einige Profilbilder sind nicht verfügbar.');
+      return { paths, warning: true };
+    }
+    return { paths, warning: false };
+  } catch (error) {
+    if (!signal?.aborted) console.warn('FLAGORA: Profilbilder konnten nicht geladen werden.', error);
+    return { paths, warning: true };
+  }
+}
+
 export async function getMyProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await requireSupabase()
     .from('profiles')

@@ -1,11 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, Medal, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { CONTINENTS, Continent } from '../data/countries';
 import { RunRecord, utcDayKey } from '../lib/storage';
 import { Empty } from '../components/ui';
 import { useStore } from '../store/StoreContext';
 import { OnlineLeaderboard } from '../components/OnlineLeaderboard';
+import { RankedAvatar } from '../components/RankedAvatar';
+import { getPublicAvatarPaths, requireAvatarKey } from '../services/profileService';
+import type { AvatarKey } from '../services/profileService';
+import { supabase } from '../lib/supabase';
 
 type Tab = 'daily' | 'weekly' | 'all' | 'continent';
 
@@ -18,6 +22,7 @@ const TABS: { id: Tab; label: string }[] = [
 
 interface Row {
   player: string;
+  userId?: string;
   best: number;
   total: number;
   runs: number;
@@ -27,9 +32,10 @@ interface Row {
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 function aggregate(records: RunRecord[]): Row[] {
-  const map = new Map<string, { best: number; total: number; runs: number; correct: number; wrong: number }>();
+  const map = new Map<string, { userId?: string; best: number; total: number; runs: number; correct: number; wrong: number }>();
   for (const r of records) {
-    const e = map.get(r.player) ?? { best: 0, total: 0, runs: 0, correct: 0, wrong: 0 };
+    const e = map.get(r.player) ?? { userId: r.userId, best: 0, total: 0, runs: 0, correct: 0, wrong: 0 };
+    if (e.userId !== r.userId) e.userId = undefined;
     e.best = Math.max(e.best, r.score);
     e.total += r.score;
     e.runs++;
@@ -40,6 +46,7 @@ function aggregate(records: RunRecord[]): Row[] {
   return [...map.entries()]
     .map(([player, e]) => ({
       player,
+      userId: e.userId,
       best: e.best,
       total: e.total,
       runs: e.runs,
@@ -80,6 +87,52 @@ function LocalLeaderboard() {
     });
     return aggregate(filtered);
   }, [profile.history, tab, continent]);
+  const userIds = useMemo(() => [...new Set(rows.flatMap((row) => row.userId ? [row.userId] : []))].sort().join(','), [rows]);
+  const [avatars, setAvatars] = useState<Map<string, { key: AvatarKey; path: string | null }>>(new Map());
+
+  useEffect(() => {
+    setAvatars(new Map());
+    if (!supabase || !userIds) return;
+    const client = supabase;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      console.warn('FLAGORA: Das Laden lokaler Profilbilder hat zu lange gedauert.');
+      controller.abort();
+    }, 5000);
+    const ids = userIds.split(',');
+    const batches = Array.from({ length: Math.ceil(ids.length / 50) }, (_, index) => ids.slice(index * 50, (index + 1) * 50));
+    void Promise.all(batches.map(async (batch) => {
+      try {
+        const { data, error } = await client.from('public_profiles').select('*').in('id', batch).abortSignal(controller.signal);
+        if (error) throw error;
+        const missingIds = data.filter((item) => item.avatar_path === undefined).map((item) => item.id);
+        const paths = missingIds.length ? (await getPublicAvatarPaths(missingIds, controller.signal)).paths : new Map<string, string | null>();
+        if (controller.signal.aborted) return;
+        const profiles = data.map((item) => {
+          let key: AvatarKey;
+          try {
+            key = requireAvatarKey(item.avatar_key);
+          } catch (error) {
+            console.warn('FLAGORA: Ungültige Avatar-Auswahl im lokalen Ranking.', error);
+            key = 'indigo';
+          }
+          return { id: item.id, key, path: item.avatar_path ?? paths.get(item.id) ?? null };
+        });
+        setAvatars((previous) => {
+          if (controller.signal.aborted) return previous;
+          const next = new Map(previous);
+          for (const { id, key, path } of profiles) next.set(id, { key, path });
+          return next;
+        });
+      } catch (error) {
+        if (!controller.signal.aborted) console.warn('FLAGORA: Lokale Profilbilder konnten nicht geladen werden.', error);
+      }
+    })).finally(() => clearTimeout(timer));
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [userIds]);
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -134,11 +187,7 @@ function LocalLeaderboard() {
             const me = r.player === profile.name;
             return (
               <li key={r.player} className={`card card-interactive flex items-center gap-3 sm:gap-4 ${me ? 'border-sky-200/20 bg-sky-100/[0.025]' : ''}`}>
-                <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.06] font-display font-bold ${
-                  i === 0 ? 'bg-amber-100/[0.06] text-amber-100' : 'bg-white/[0.03] text-slate-300'
-                }`}>
-                  {i === 0 ? <Crown size={20} className="text-amber-300" /> : i < 3 ? <Medal size={20} className="text-slate-300" /> : i + 1}
-                </div>
+                <RankedAvatar rank={i + 1} username={r.player} avatarKey={(r.userId && avatars.get(r.userId)?.key) || 'indigo'} avatarPath={r.userId ? avatars.get(r.userId)?.path : null} />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold text-white">
                     {r.player} {me && <span className="text-xs text-sky-200">(Du)</span>}
