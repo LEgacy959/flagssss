@@ -87,6 +87,18 @@ export interface Database {
       };
     };
     Functions: {
+      friend_search: {
+        Args: { p_username: string };
+        Returns: { user_id: string | null; username: string | null; avatar_key: string | null; avatar_path: string | null; relationship: string }[];
+      };
+      friend_list: {
+        Args: Record<string, never>;
+        Returns: { user_id: string; username: string; avatar_key: string; avatar_path: string | null; relationship: string }[];
+      };
+      friend_mutate: {
+        Args: { p_action: string; p_target: string };
+        Returns: string;
+      };
       create_game_run: {
         Args: { p_user_id: string; p_client_run_id: string; p_config: Json; p_question_set: Json; p_expires_at: string };
         Returns: { id: string; question_set: Json; created_at: string; expires_at: string }[];

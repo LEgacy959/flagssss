@@ -49,8 +49,8 @@ export default function ProfilePage() {
   useEffect(() => {
     let active = true;
     async function load() {
-      if (ownProfile && authLoading) return;
-      if (!enabled || !profileId || (ownProfile && !user)) {
+      if (authLoading) return;
+      if (!enabled || !profileId || !user || (!ownProfile && user.is_anonymous)) {
         setLoading(false);
         return;
       }
@@ -136,6 +136,9 @@ export default function ProfilePage() {
   }
   if (!user && ownProfile) {
     return <Empty icon={<Cloud size={38} />} title="Melde dich an" text="Mit einem Konto kannst du dein Profil und verifizierte Cloud-Ergebnisse ansehen." action={<Link to="/auth" className="btn btn-primary">Anmelden</Link>} />;
+  }
+  if (!authLoading && !ownProfile && (!user || user.is_anonymous)) {
+    return <Empty icon={<Cloud size={38} />} title="Melde dich an" text="Freundesprofile sind nur für angemeldete Nutzer mit einem regulären Konto sichtbar." action={<Link to="/auth" className="btn btn-primary">Anmelden oder registrieren</Link>} />;
   }
 
   if (loading) return <div role="status" className="py-16 text-center text-sm text-slate-400">Profil wird geladen …</div>;
