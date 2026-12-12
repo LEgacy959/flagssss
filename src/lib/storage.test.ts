@@ -91,4 +91,17 @@ describe('local profile recovery', () => {
     const result = sanitizeStore(legacy);
     assert.deepEqual(result.profile.perMode.world, { runs: 1, questions: 3, correct: 2, wrong: 1, bestScore: 250 });
   });
+
+  it('preserves valid player identities without attaching invalid or legacy identities', () => {
+    const store = defaultStore();
+    const run = {
+      id: 'run', date: '2025-01-02T03:04:05.000Z', mode: 'world', modeLabel: 'World',
+      difficulty: 'medium' as const, score: 100, correct: 1, wrong: 0, bestCombo: 1, avgTime: 1, player: 'Spieler',
+    };
+    const userId = '123e4567-e89b-42d3-a456-426614174000';
+    const result = sanitizeStore({ ...store, profile: { ...store.profile, history: [
+      { ...run, userId }, { ...run, userId: 'invalid' }, run,
+    ] } });
+    assert.deepEqual(result.profile.history.map((item) => item.userId), [userId, undefined, undefined]);
+  });
 });

@@ -23,6 +23,7 @@ import { isCorrect, suggest } from '../lib/match';
 import { play } from '../lib/sound';
 import { utcDayKey } from '../lib/storage';
 import { AnswerLog, RunResult, useStore } from '../store/StoreContext';
+import { useAuth } from '../context/AuthContext';
 
 type Phase = 'ask' | 'feedback' | 'done';
 
@@ -55,6 +56,8 @@ export default function Game() {
 function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void }) {
   const navigate = useNavigate();
   const { settings, recordRun, store } = useStore();
+  const { user, loading: authLoading } = useAuth();
+  const startingAccount = useRef({ pending: authLoading, userId: user?.id });
   const rules = useMemo(() => rulesFor(config), [config]);
   const [, force] = useReducer((x: number) => x + 1, 0);
 
@@ -88,13 +91,18 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     feedback: null as Feedback | null,
     result: null as RunResult | null,
   });
+  if (startingAccount.current.pending && !authLoading) {
+    startingAccount.current = { pending: false, userId: g.current.answers.length === 0 ? user?.id : undefined };
+  } else if (!authLoading && startingAccount.current.userId !== user?.id) {
+    startingAccount.current.userId = undefined;
+  }
   if (g.current.question === null) {
     g.current.question = getQuestion(0, 1);
     g.current.qStart = Date.now();
   }
 
-  const latest = useRef({ recordRun, sound: settings.sound });
-  latest.current = { recordRun, sound: settings.sound };
+  const latest = useRef({ recordRun, sound: settings.sound, userId: user?.id });
+  latest.current = { recordRun, sound: settings.sound, userId: user?.id };
   const timeoutRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -116,7 +124,10 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     clearTimer();
     s.phase = 'done';
     if (s.answers.length > 0) {
-      s.result = latest.current.recordRun({ config, score: s.score, answers: [...s.answers], bestCombo: s.bestCombo });
+      s.result = latest.current.recordRun({
+        config, score: s.score, answers: [...s.answers], bestCombo: s.bestCombo,
+        userId: startingAccount.current.userId === latest.current.userId ? startingAccount.current.userId : undefined,
+      });
       play(s.result.leveledUp ? 'levelup' : 'gameover', latest.current.sound);
     } else {
       play('gameover', latest.current.sound);

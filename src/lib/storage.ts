@@ -16,6 +16,7 @@ export interface RunRecord {
   bestCombo: number;
   avgTime: number;
   player: string;
+  userId?: string;
   daily?: string;
 }
 
@@ -199,6 +200,8 @@ export function sanitizeStore(value: unknown): Store {
     avgTime: amount(run.avgTime),
     continent: CONTINENT_IDS.includes(run.continent as Continent) ? run.continent : undefined,
     daily: dateString(run.daily) || undefined,
+    userId: typeof run.userId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(run.userId)
+      ? run.userId : undefined,
   }));
   const rawModes = isRecord(rawProfile.perMode) ? rawProfile.perMode : {};
   const perMode: Profile['perMode'] = { ...defaults.profile.perMode };

@@ -45,6 +45,27 @@ export function requireAvatarKey(value: string): AvatarKey {
   return style.key;
 }
 
+export async function getPublicAvatarPaths(userIds: string[], signal?: AbortSignal): Promise<{ paths: Map<string, string | null>; warning: boolean }> {
+  const paths = new Map<string, string | null>();
+  try {
+    const query = requireSupabase()
+      .from('profiles')
+      .select('id, avatar_path')
+      .in('id', userIds);
+    const { data, error } = await (signal ? query.abortSignal(signal) : query);
+    if (error) throw error;
+    for (const profile of data) paths.set(profile.id, profile.avatar_path);
+    if (userIds.some((id) => !paths.has(id))) {
+      console.warn('FLAGORA: Einige Profilbilder sind nicht verfügbar.');
+      return { paths, warning: true };
+    }
+    return { paths, warning: false };
+  } catch (error) {
+    if (!signal?.aborted) console.warn('FLAGORA: Profilbilder konnten nicht geladen werden.', error);
+    return { paths, warning: true };
+  }
+}
+
 export async function getMyProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await requireSupabase()
     .from('profiles')
@@ -62,7 +83,23 @@ export async function getPublicProfile(userId: string): Promise<PublicProfile | 
     .eq('id', userId)
     .maybeSingle();
   if (error) throw error;
-  return data ? { ...data, avatar_key: requireAvatarKey(data.avatar_key) } : null;
+  if (!data) return null;
+  if (data.avatar_path === undefined) {
+    let avatarPath: string | null = null;
+    try {
+      const { data: profile, error: profileError } = await requireSupabase()
+        .from('profiles')
+        .select('avatar_path')
+        .eq('id', userId)
+        .single();
+      if (profileError) throw profileError;
+      avatarPath = profile.avatar_path;
+    } catch (profileError) {
+      console.warn('FLAGORA: Das öffentliche Profilbild konnte nicht geladen werden.', profileError);
+    }
+    return { ...data, avatar_path: avatarPath, avatar_key: requireAvatarKey(data.avatar_key) };
+  }
+  return { ...data, avatar_path: data.avatar_path, avatar_key: requireAvatarKey(data.avatar_key) };
 }
 
 export async function updateMyProfile(userId: string, username: string, avatarKey: AvatarKey): Promise<Profile> {

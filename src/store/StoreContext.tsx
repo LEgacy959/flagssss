@@ -15,6 +15,7 @@ export interface RunInput {
   score: number;
   answers: AnswerLog[];
   bestCombo: number;
+  userId?: string;
 }
 
 export interface RunResult {
@@ -120,6 +121,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         bestCombo: input.bestCombo,
         avgTime,
         player: p.name,
+        userId: input.userId,
         daily: config.daily,
       };
       p.history = [record, ...p.history].slice(0, 300);
