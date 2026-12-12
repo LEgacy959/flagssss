@@ -4,6 +4,7 @@ import { useStore } from '../store/StoreContext';
 import { levelInfo, rankFor } from '../lib/progress';
 import { Progress } from './ui';
 import { useAuth } from '../context/AuthContext';
+import { DuelNotificationPopup, useDuelNotifications } from './DuelNotifications';
 
 const links = [
   { to: '/', label: 'Start', icon: Home, end: true },
@@ -28,7 +29,8 @@ export function Logo() {
 
 export function Layout() {
   const { store, settings } = useStore();
-  const { user, enabled } = useAuth();
+  const { user, session, enabled } = useAuth();
+  const notifications = useDuelNotifications(user && !user.is_anonymous ? user.id : null, session?.access_token ?? null);
   const lv = levelInfo(store.profile.xp);
   const rank = rankFor(lv.level);
 
@@ -50,6 +52,7 @@ export function Layout() {
                 }
               >
                 <l.icon size={16} /> {l.label}
+                {l.to === '/friends' && notifications.hasPending && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Offene Duelleinladung" />}
               </NavLink>
             ))}
           </nav>
@@ -79,6 +82,7 @@ export function Layout() {
       <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-6 sm:px-6 xl:pb-12 lg:pt-8">
         <Outlet />
       </main>
+      <DuelNotificationPopup notifications={notifications} />
 
       <footer className="hidden border-t border-white/5 py-6 text-center text-xs text-slate-500 xl:block">
         FLAGORA · Flaggen von flagcdn.com · Daten lokal in deinem Browser gespeichert
@@ -90,14 +94,17 @@ export function Layout() {
             key={l.to}
             to={l.to}
             end={l.end}
-            aria-label={l.label}
+            aria-label={l.to === '/friends' && notifications.hasPending ? 'Freunde – offene Duelleinladung' : l.label}
             className={({ isActive }) =>
               `flex min-w-0 min-h-14 flex-col items-center justify-center gap-1 py-2 text-[10px] transition ${
                 isActive ? 'bg-white/[0.055] text-sky-200' : 'text-slate-500 hover:text-slate-300'
               }`
             }
           >
-            <l.icon size={20} />
+            <span className="relative">
+              <l.icon size={20} />
+              {l.to === '/friends' && notifications.hasPending && <span aria-hidden="true" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />}
+            </span>
             <span className="max-w-full truncate">{l.label === 'Bestenliste' ? 'Liste' : l.label === 'Einstellungen' ? 'Mehr' : l.label}</span>
           </NavLink>
         ))}

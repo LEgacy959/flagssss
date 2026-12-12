@@ -46,6 +46,10 @@ function parseDuel(value: Json): DuelState {
 
 export async function listDuels(userId: string, signal: AbortSignal): Promise<DuelState[]> {
   const client = await accountClient(userId);
+  return listDuelsWithClient(client, signal);
+}
+
+export async function listDuelsWithClient(client: Awaited<ReturnType<typeof accountClient>>, signal: AbortSignal): Promise<DuelState[]> {
   const { data, error } = await client.rpc('friend_duel_list').abortSignal(signal);
   if (error) throw new Error(error.message);
   return data.map(parseDuel);
