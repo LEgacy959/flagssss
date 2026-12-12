@@ -231,7 +231,6 @@ function DuelContent({ userId }: { userId: string }) {
                   <p role="status" className="text-center text-lg">Noch {remaining} Sekunden</p>
                   {country && remaining > 0 && (
                     <form onSubmit={answer} className="space-y-3">
-                      <img src={country.flag} alt="Welche Flagge ist das?" className="mx-auto max-h-40 w-auto rounded-lg" />
                       <label htmlFor="duel-answer" className="sr-only">Land</label>
                       <input id="duel-answer" className="input w-full" value={guess}
                         onChange={(event) => { setGuess(event.target.value); setShowSuggestions(true); setHighlighted(-1); }}
@@ -259,7 +258,7 @@ function DuelContent({ userId }: { userId: string }) {
                               <button type="button" disabled={busy} className={`flex min-h-11 w-full items-center gap-2 px-3 text-left hover:bg-white/10 ${highlighted === index ? 'bg-white/10' : ''}`}
                                 onMouseDown={(event) => event.preventDefault()}
                                 onClick={() => { setGuess(item.de); submitAnswer(item.de); }}>
-                                <img src={item.flag} alt="" className="h-5 w-7 object-cover" />{item.de}
+                                {item.de}
                               </button>
                             </li>
                           ))}

@@ -71,10 +71,13 @@ it('gates anonymous accounts and submits typed answers with the signed-in accoun
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     assert.match(JSON.stringify(renderer!.toJSON()), /Alice/);
+    assert.equal(renderer!.root.findAllByType('img').length, 0);
     await act(async () => {
       renderer!.root.findByProps({ id: 'duel-answer' }).props.onChange({ target: { value: 'Deut' } });
     });
     assert.equal(renderer!.root.findByProps({ id: 'duel-answer' }).props['aria-expanded'], true);
+    assert.equal(renderer!.root.findAllByType('img').length, 0);
+    assert.doesNotMatch(JSON.stringify(renderer!.toJSON()), /flagcdn\.com/);
     const option = renderer!.root.findAllByProps({ role: 'option' }).find((item) => item.findByType('button').children.includes('Deutschland'));
     assert.ok(option);
     await act(async () => {
