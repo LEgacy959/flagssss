@@ -46,6 +46,14 @@ function DuelContent({ userId }: { userId: string }) {
   const operation = useRef(false);
   const generation = useRef(0);
   const lifetime = useRef<AbortController | null>(null);
+  const [suppressedQuestion, setSuppressedQuestion] = useState<string | null>(null);
+  const questionKey = duel?.flag ? `${duel.id}:${duel.question_index}:${duel.flag}` : null;
+
+  useEffect(() => {
+    setGuess('');
+    setShowSuggestions(false);
+    setHighlighted(-1);
+  }, [questionKey]);
 
   const refresh = useCallback(async (signal: AbortSignal) => {
     const request = ++generation.current;
@@ -134,6 +142,7 @@ function DuelContent({ userId }: { userId: string }) {
     const input = normalize(value);
     setShowSuggestions(false);
     setHighlighted(-1);
+    setSuppressedQuestion(questionKey);
     void run(async (signal) => {
       const correct = await answerDuel(userId, duelId, duel.question_index, input, signal);
       if (!signal.aborted) {
@@ -152,7 +161,7 @@ function DuelContent({ userId }: { userId: string }) {
   const countdown = duel?.starts_at ? Math.max(0, Math.ceil((Date.parse(duel.starts_at) - now) / 1000)) : 0;
   const remaining = duel?.ends_at ? Math.max(0, Math.ceil((Date.parse(duel.ends_at) - now) / 1000)) : 0;
   const country = duel?.flag ? COUNTRY_BY_ISO[duel.flag] : undefined;
-  const suggestions = showSuggestions ? suggest(guess, 'de').filter((item) => !item.territory) : [];
+  const suggestions = showSuggestions && questionKey !== suppressedQuestion ? suggest(guess, 'de').filter((item) => !item.territory) : [];
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">

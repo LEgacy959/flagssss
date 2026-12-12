@@ -26,7 +26,8 @@ it('gates anonymous accounts and submits typed answers with the signed-in accoun
     if (url.pathname.endsWith('/friend_duel_answer')) {
       duel.my_score = 1;
       duel.question_index = 1;
-      return Response.json('correct');
+      duel.flag = 'fr';
+      return Response.json('incorrect');
     }
     throw new Error(`Unexpected request: ${url.pathname}`);
   };
@@ -83,7 +84,12 @@ it('gates anonymous accounts and submits typed answers with the signed-in accoun
     const answer = calls.find((call) => call.path.endsWith('/friend_duel_answer'));
     assert.equal(answer?.authorization, 'Bearer token');
     assert.deepEqual(JSON.parse(answer!.body), { p_id: 'duel-1', p_index: 0, p_answer: 'deutschland' });
-    assert.match(JSON.stringify(renderer!.toJSON()), /Richtig!/);
+    assert.match(JSON.stringify(renderer!.toJSON()), /Leider falsch\./);
+    assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
+    await act(async () => {
+      renderer!.root.findByProps({ id: 'duel-answer' }).props.onFocus();
+    });
+    assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
     await act(async () => {
       renderer!.root.findByProps({ id: 'duel-answer' }).props.onChange({ target: { value: 'Deut' } });
     });
@@ -169,18 +175,26 @@ it('releases the challenger input after navigation and keeps it editable during 
     const input = renderer!.root.findByProps({ id: 'duel-answer' });
     assert.notEqual(input.props.disabled, true);
     await act(async () => { input.props.onChange({ target: { value: 'Deutschland' } }); });
+    assert.ok(renderer!.root.findAllByProps({ role: 'option' }).length > 0);
     await act(async () => {
       renderer!.root.findByType('form').props.onSubmit({ preventDefault: () => undefined });
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     assert.ok(resolveAnswer);
     assert.notEqual(renderer!.root.findByProps({ id: 'duel-answer' }).props.disabled, true);
-    await act(async () => { renderer!.root.findByProps({ id: 'duel-answer' }).props.onChange({ target: { value: 'Frankreich' } }); });
+    assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
     await act(async () => {
-      resolveAnswer!(Response.json('correct'));
+      renderer!.root.findByProps({ id: 'duel-answer' }).props.onFocus();
+    });
+    assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
+    await act(async () => { renderer!.root.findByProps({ id: 'duel-answer' }).props.onChange({ target: { value: 'Frankreich' } }); });
+    assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
+    await act(async () => {
+      resolveAnswer!(Response.json('incorrect'));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     assert.equal(renderer!.root.findByProps({ id: 'duel-answer' }).props.value, 'Frankreich');
+    assert.equal(renderer!.root.findAllByProps({ role: 'option' }).length, 0);
   } finally {
     if (renderer) await act(async () => renderer!.unmount());
     await vite.close();
