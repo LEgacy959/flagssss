@@ -16,7 +16,7 @@ export interface FriendProfile {
   relationship: FriendRelationship;
 }
 
-async function accountClient(userId: string) {
+export async function accountClient(userId: string) {
   if (!features.friendsBackend) throw new Error('Die Freunde-Funktion ist noch nicht verfügbar.');
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
   const key = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();

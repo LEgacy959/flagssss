@@ -152,6 +152,9 @@ function FriendsContent({ userId }: { userId: string }) {
               ? <Link to={`/players/${profile.user_id}`} className="min-w-0 flex-1 truncate font-semibold text-white hover:text-sky-200">{profile.username}</Link>
               : <span className="min-w-0 flex-1 truncate font-semibold text-white">{profile.username}</span>}
             <div className="flex flex-wrap gap-2">
+              {profile.relationship === 'friends' && (
+                <Link to={`/duels?friend=${profile.user_id}`} className="btn btn-secondary text-sm">Herausfordern</Link>
+              )}
               {ACTIONS[profile.relationship].map(({ action, label }) => (
                 <button key={action} type="button" className="btn btn-secondary text-sm disabled:opacity-50" disabled={busy || loading} onClick={() => actOn(profile, action)}>{label}</button>
               ))}
@@ -173,6 +176,7 @@ function FriendsContent({ userId }: { userId: string }) {
         <p className="eyebrow">Gemeinsam spielen</p>
         <h1 className="h-title mt-2">Freunde</h1>
         <p className="mt-2 text-sm text-slate-400">Finde andere Spieler und verwalte deine Freundschaften.</p>
+        <Link to="/duels" className="btn btn-secondary mt-4">Freundesduelle</Link>
       </header>
       <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.07] bg-ink-900/70 p-1" role="tablist" aria-label="Freundesbereich">
         {([{ id: 'friends', label: 'Freunde' }, { id: 'requests', label: 'Anfragen' }, { id: 'search', label: 'Nutzer suchen' }] as const).map((item) => (

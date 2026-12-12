@@ -87,6 +87,11 @@ export interface Database {
       };
     };
     Functions: {
+      friend_duel_create: { Args: { p_target: string; p_duration: number; p_region: string }; Returns: string };
+      friend_duel_action: { Args: { p_id: string; p_action: string }; Returns: string };
+      friend_duel_answer: { Args: { p_id: string; p_index: number; p_answer: string }; Returns: string };
+      friend_duel_state: { Args: { p_id: string }; Returns: Json };
+      friend_duel_list: { Args: Record<string, never>; Returns: Json[] };
       friend_search: {
         Args: { p_username: string };
         Returns: { user_id: string | null; username: string | null; avatar_key: string | null; avatar_path: string | null; relationship: string }[];
