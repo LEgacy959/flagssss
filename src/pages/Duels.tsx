@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { COUNTRY_BY_ISO } from '../data/countries';
 import { authErrorMessage } from '../lib/authErrors';
 import { features } from '../lib/features';
-import { normalize } from '../lib/match';
+import { normalize, suggest } from '../lib/match';
 import { actOnDuel, answerDuel, createDuel, getDuel, listDuels } from '../services/duelService';
 import type { DuelAction, DuelRegion, DuelState } from '../services/duelService';
 import { listFriends } from '../services/friendsService';
@@ -35,6 +35,8 @@ function DuelContent({ userId }: { userId: string }) {
   const [duration, setDuration] = useState(60);
   const [region, setRegion] = useState<DuelRegion>('ALL');
   const [guess, setGuess] = useState('');
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [highlighted, setHighlighted] = useState(-1);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -92,7 +94,7 @@ function DuelContent({ userId }: { userId: string }) {
 
   async function run(task: (signal: AbortSignal) => Promise<void>) {
     const controller = lifetime.current;
-    if (!controller || operation.current) return;
+    if (!controller || operation.current) return false;
     operation.current = true;
     generation.current += 1;
     setBusy(true);
@@ -100,12 +102,14 @@ function DuelContent({ userId }: { userId: string }) {
     try {
       await task(controller.signal);
       if (!controller.signal.aborted) await refresh(controller.signal);
+      return !controller.signal.aborted;
     } catch (failure) {
       if (!controller.signal.aborted) {
         const message = authErrorMessage(failure);
         await refresh(controller.signal);
         if (!controller.signal.aborted) setError(message);
       }
+      return false;
     } finally {
       operation.current = false;
       if (!controller.signal.aborted) setBusy(false);
@@ -115,10 +119,9 @@ function DuelContent({ userId }: { userId: string }) {
   function challenge(event: FormEvent) {
     event.preventDefault();
     if (!target) return;
-    void run(async (signal) => {
-      const id = await createDuel(userId, target, duration, region, signal);
-      if (!signal.aborted) navigate(`/duels/${id}`);
-    });
+    let id = '';
+    void run(async (signal) => { id = await createDuel(userId, target, duration, region, signal); })
+      .then((completed) => { if (completed) navigate(`/duels/${id}`); });
   }
 
   function action(value: DuelAction) {
@@ -126,23 +129,30 @@ function DuelContent({ userId }: { userId: string }) {
     void run((signal) => actOnDuel(userId, duelId, value, signal));
   }
 
-  function answer(event: FormEvent) {
-    event.preventDefault();
-    if (!duelId || !duel?.flag || !guess.trim()) return;
-    const input = normalize(guess);
+  function submitAnswer(value: string) {
+    if (!duelId || !duel?.flag || !value.trim() || operation.current) return;
+    const input = normalize(value);
+    setShowSuggestions(false);
+    setHighlighted(-1);
     void run(async (signal) => {
       const correct = await answerDuel(userId, duelId, duel.question_index, input, signal);
       if (!signal.aborted) {
         setFeedback(correct ? 'Richtig!' : 'Leider falsch.');
-        setGuess('');
+        setGuess((current) => current === value ? '' : current);
       }
     });
+  }
+
+  function answer(event: FormEvent) {
+    event.preventDefault();
+    submitAnswer(highlighted >= 0 && suggestions[highlighted] ? suggestions[highlighted].de : guess);
   }
 
   const now = clock + serverOffset;
   const countdown = duel?.starts_at ? Math.max(0, Math.ceil((Date.parse(duel.starts_at) - now) / 1000)) : 0;
   const remaining = duel?.ends_at ? Math.max(0, Math.ceil((Date.parse(duel.ends_at) - now) / 1000)) : 0;
   const country = duel?.flag ? COUNTRY_BY_ISO[duel.flag] : undefined;
+  const suggestions = showSuggestions ? suggest(guess, 'de').filter((item) => !item.territory) : [];
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
@@ -214,7 +224,38 @@ function DuelContent({ userId }: { userId: string }) {
                     <form onSubmit={answer} className="space-y-3">
                       <img src={country.flag} alt="Welche Flagge ist das?" className="mx-auto max-h-40 w-auto rounded-lg" />
                       <label htmlFor="duel-answer" className="sr-only">Land</label>
-                      <input id="duel-answer" className="input w-full" value={guess} onChange={(event) => setGuess(event.target.value)} placeholder="Land eingeben" autoComplete="off" disabled={busy} />
+                      <input id="duel-answer" className="input w-full" value={guess}
+                        onChange={(event) => { setGuess(event.target.value); setShowSuggestions(true); setHighlighted(-1); }}
+                        onFocus={() => setShowSuggestions(true)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'ArrowDown' && suggestions.length) {
+                            event.preventDefault();
+                            setHighlighted((index) => (index + 1) % suggestions.length);
+                          } else if (event.key === 'ArrowUp' && suggestions.length) {
+                            event.preventDefault();
+                            setHighlighted((index) => index <= 0 ? suggestions.length - 1 : index - 1);
+                          } else if (event.key === 'Escape') {
+                            setShowSuggestions(false);
+                            setHighlighted(-1);
+                          }
+                        }}
+                        placeholder="Land eingeben" autoComplete="off" role="combobox"
+                        aria-autocomplete="list" aria-expanded={suggestions.length > 0}
+                        aria-controls="duel-suggestions"
+                        aria-activedescendant={highlighted >= 0 && suggestions[highlighted] ? `duel-suggestion-${highlighted}` : undefined} />
+                      {suggestions.length > 0 && (
+                        <ul id="duel-suggestions" role="listbox" className="max-h-48 overflow-y-auto rounded-xl border border-white/10 bg-ink-900">
+                          {suggestions.map((item, index) => (
+                            <li id={`duel-suggestion-${index}`} role="option" aria-selected={highlighted === index} key={item.iso}>
+                              <button type="button" disabled={busy} className={`flex min-h-11 w-full items-center gap-2 px-3 text-left hover:bg-white/10 ${highlighted === index ? 'bg-white/10' : ''}`}
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => { setGuess(item.de); submitAnswer(item.de); }}>
+                                <img src={item.flag} alt="" className="h-5 w-7 object-cover" />{item.de}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       <button type="submit" className="btn btn-primary w-full" disabled={busy || !guess.trim()}>Antworten</button>
                     </form>
                   )}
