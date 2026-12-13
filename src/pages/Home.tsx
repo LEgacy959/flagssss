@@ -19,6 +19,10 @@ import { COUNTRIES, COUNTRY_BY_ISO } from '../data/countries';
 import { GameConfig, MODES } from '../lib/game';
 import { levelInfo, rankFor } from '../lib/progress';
 import { utcDayKey } from '../lib/storage';
+import { features } from '../lib/features';
+import { useAuth } from '../context/AuthContext';
+import { useAccountXp } from '../context/AccountXpContext';
+import { accountProgress, accountXpLabel } from '../lib/accountXp';
 import { useStore } from '../store/StoreContext';
 import { FlagThumb } from '../components/FlagImage';
 import { Empty, Progress, StatTile } from '../components/ui';
@@ -38,6 +42,10 @@ function formatDate(value: string) {
 
 export default function Home() {
   const { store, settings } = useStore();
+  const { user } = useAuth();
+  const accountXp = useAccountXp();
+  const regularAccount = !!user && !user.is_anonymous;
+  const accountXpProgress = regularAccount && accountXp.status === 'ready' && accountXp.totalXp !== null ? accountProgress(accountXp.totalXp) : null;
   const { profile } = store;
   const level = levelInfo(profile.xp);
   const rank = rankFor(level.level);
@@ -100,7 +108,7 @@ export default function Home() {
             </Link>
           </div>
           <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-400">
-            <span className="inline-flex items-center gap-2"><Zap size={15} className="text-amber-300" /> {profile.xp.toLocaleString('de-DE')} XP gesammelt</span>
+            <span className="inline-flex items-center gap-2"><Zap size={15} className="text-amber-300" /> {features.accountXp ? accountXpLabel(accountXp, regularAccount) : `${profile.xp.toLocaleString('de-DE')} XP gesammelt`}</span>
             <span className="inline-flex items-center gap-2"><Flame size={15} className="text-orange-300" /> {profile.dayStreak} Tage in Folge</span>
           </div>
         </div>
@@ -150,7 +158,24 @@ export default function Home() {
           </Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatTile icon={<Award size={22} />} label={`Level ${level.level} · ${rank.name}`} value={`${level.current} / ${level.need} XP`} sub="bis zum nächsten Level" />
+          {!features.accountXp ? (
+            <StatTile icon={<Award size={22} />} label={`Level ${level.level} · ${rank.name}`} value={`${level.current} / ${level.need} XP`} sub="bis zum nächsten Level" />
+          ) : accountXpProgress ? (
+            <StatTile
+              icon={<Award size={22} />}
+              label="XP & Level"
+              value={
+                <>
+                  Level {accountXpProgress.level}{' '}
+                  <span className="text-base font-medium" style={{ color: accountXpProgress.rank.color }}>{accountXpProgress.rank.name}</span>
+                  <Progress value={accountXpProgress.pct} className="mt-2" />
+                </>
+              }
+              sub={`${accountXpProgress.totalXp.toLocaleString('de-DE')} Konto-XP · noch ${accountXpProgress.remaining.toLocaleString('de-DE')} XP bis Level ${accountXpProgress.level + 1}`}
+            />
+          ) : (
+            <StatTile icon={<Award size={22} />} label="XP & Level" value="Nicht verfügbar" sub={regularAccount ? accountXpLabel(accountXp, true) : 'Für Konto-XP anmelden'} />
+          )}
           <StatTile icon={<Target size={22} />} label="Trefferquote" value={`${Math.round(accuracy * 100)}%`} sub={`${profile.totals.correct} richtige Antworten`} />
           <StatTile icon={<Globe2 size={22} />} label="Entdeckte Länder" value={`${knownCountries.length} / ${countryCount}`} sub="mit mindestens einem Treffer" />
           <StatTile icon={<Flame size={22} />} label="Beste Serie" value={profile.totals.bestStreak} sub={`Tages-Serie: ${profile.dayStreak}`} />
