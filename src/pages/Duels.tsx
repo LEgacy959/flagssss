@@ -1,20 +1,29 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, CheckCircle2, Dices, Mail, Plus, Swords, Trophy, Users, X, Zap } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { COUNTRY_BY_ISO } from '../data/countries';
 import { authErrorMessage } from '../lib/authErrors';
 import { features } from '../lib/features';
+import { DUEL_REGIONS, duelStats, duelTab, DuelTab, regionLabel } from '../lib/duelOverview';
+import { ActionCard, DuelCard, StatCard } from '../components/duels/DuelOverviewParts';
 import { normalize, suggest } from '../lib/match';
 import { actOnDuel, answerDuel, createDuel, getDuel, listDuels } from '../services/duelService';
 import type { DuelAction, DuelRegion, DuelState } from '../services/duelService';
 import { listFriends } from '../services/friendsService';
 import type { FriendProfile } from '../services/friendsService';
 
-const REGIONS: { id: DuelRegion; label: string }[] = [
-  { id: 'ALL', label: 'Alle Kontinente' }, { id: 'EU', label: 'Europa' },
-  { id: 'AS', label: 'Asien' }, { id: 'AF', label: 'Afrika' },
-  { id: 'AM', label: 'Amerika' }, { id: 'OC', label: 'Ozeanien' },
+const TABS: { id: DuelTab; label: string; short: string; icon: typeof Zap }[] = [
+  { id: 'active', label: 'Aktive Duelle', short: 'Aktiv', icon: Zap },
+  { id: 'invites', label: 'Einladungen', short: 'Einladungen', icon: Mail },
+  { id: 'done', label: 'Abgeschlossen', short: 'Beendet', icon: CheckCircle2 },
 ];
+
+const EMPTY: Record<DuelTab, { title: string; text: string }> = {
+  active: { title: 'Keine aktiven Duelle', text: 'Starte ein neues Duell oder nimm eine Einladung an.' },
+  invites: { title: 'Keine offenen Einladungen', text: 'Hier erscheinen Einladungen, die du erhalten oder verschickt hast.' },
+  done: { title: 'Noch keine abgeschlossenen Duelle', text: 'Beendete Duelle der letzten 24 Stunden werden hier angezeigt.' },
+};
 
 export default function Duels() {
   const { user, loading } = useAuth();
@@ -47,6 +56,10 @@ function DuelContent({ userId }: { userId: string }) {
   const generation = useRef(0);
   const lifetime = useRef<AbortController | null>(null);
   const [suppressedQuestion, setSuppressedQuestion] = useState<string | null>(null);
+  const [tab, setTab] = useState<DuelTab>('active');
+  const [formOpen, setFormOpen] = useState(search.has('friend'));
+  const friendSelect = useRef<HTMLSelectElement>(null);
+  const tabChosen = useRef(false);
   const questionKey = duel?.flag ? `${duel.id}:${duel.question_index}:${duel.flag}` : null;
 
   useEffect(() => {
@@ -67,6 +80,7 @@ function DuelContent({ userId }: { userId: string }) {
         const [nextDuels, nextFriends] = await Promise.all([listDuels(userId, signal), listFriends(userId, signal)]);
         if (signal.aborted || request !== generation.current) return;
         setDuels(nextDuels);
+        if (nextDuels[0]) setServerOffset(Date.parse(nextDuels[0].server_now) - Date.now());
         setFriends(nextFriends.filter((item) => item.relationship === 'friends'));
       }
       setError(null);
@@ -137,6 +151,23 @@ function DuelContent({ userId }: { userId: string }) {
     void run((signal) => actOnDuel(userId, duelId, value, signal));
   }
 
+  /** Invitation actions straight from the overview; an accepted duel opens right away. */
+  function act(id: string, value: DuelAction, open = false) {
+    void run((signal) => actOnDuel(userId, id, value, signal))
+      .then((completed) => { if (completed && open) navigate(`/duels/${id}`); });
+  }
+
+  function openForm(friendId?: string) {
+    if (friendId) setTarget(friendId);
+    setFormOpen(true);
+    window.setTimeout(() => friendSelect.current?.focus(), 0);
+  }
+
+  function randomDuel() {
+    if (!friends.length) return;
+    openForm(friends[Math.floor(Math.random() * friends.length)].user_id);
+  }
+
   function submitAnswer(value: string) {
     if (!duelId || !duel?.flag || !value.trim() || operation.current) return;
     const input = normalize(value);
@@ -161,56 +192,186 @@ function DuelContent({ userId }: { userId: string }) {
   const countdown = duel?.starts_at ? Math.max(0, Math.ceil((Date.parse(duel.starts_at) - now) / 1000)) : 0;
   const remaining = duel?.ends_at ? Math.max(0, Math.ceil((Date.parse(duel.ends_at) - now) / 1000)) : 0;
   const country = duel?.flag ? COUNTRY_BY_ISO[duel.flag] : undefined;
+  const stats = useMemo(() => duelStats(duels), [duels]);
+  const counts = useMemo(() => {
+    const result: Record<DuelTab, number> = { active: 0, invites: 0, done: 0 };
+    for (const item of duels) result[duelTab(item)] += 1;
+    return result;
+  }, [duels]);
+  const visible = duels.filter((item) => duelTab(item) === tab);
+
+  useEffect(() => {
+    // Open the most relevant tab once after the first load; afterwards the player decides.
+    if (loading || duelId || tabChosen.current) return;
+    tabChosen.current = true;
+    if (!counts.active && counts.invites) setTab('invites');
+    else if (!counts.active && !counts.invites && counts.done) setTab('done');
+  }, [loading, duelId, counts]);
+
   const suggestions = showSuggestions && questionKey !== suppressedQuestion ? suggest(guess, 'de').filter((item) => !item.territory) : [];
 
   return (
-    <div className="mx-auto max-w-4xl space-y-5">
-      <header className="space-y-2">
-        <Link to={duelId ? '/duels' : '/friends'} className="text-sm text-sky-200 hover:text-white">← {duelId ? 'Alle Duelle' : 'Freunde'}</Link>
-        <h1 className="h-title">Freundesduelle</h1>
-      </header>
-      {error && <p role="alert" className="card border-rose-300/15 text-sm text-rose-200">{error}</p>}
-      {loading && <p role="status" className="text-sm text-slate-400">Duell wird geladen …</p>}
-      {!duelId && !loading && (
+    <div className={`mx-auto space-y-5 ${duelId ? 'max-w-4xl' : 'max-w-6xl space-y-6'}`}>
+      {duelId && (
         <>
-          <form onSubmit={challenge} className="card space-y-4">
-            <h2 className="font-display text-lg font-semibold">Freund herausfordern</h2>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <label className="space-y-1 text-sm text-slate-300">Freund
-                <select className="input w-full" value={target} onChange={(event) => setTarget(event.target.value)} required>
-                  <option value="">Freund auswählen</option>
-                  {friends.map((friend) => <option key={friend.user_id} value={friend.user_id}>{friend.username}</option>)}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-slate-300">Spielzeit
-                <select className="input w-full" value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
-                  {[30, 60, 90, 120].map((value) => <option key={value} value={value}>{value} Sekunden</option>)}
-                </select>
-              </label>
-              <label className="space-y-1 text-sm text-slate-300">Kontinent
-                <select className="input w-full" value={region} onChange={(event) => setRegion(event.target.value as DuelRegion)}>
-                  {REGIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-                </select>
-              </label>
+          <header className="space-y-2">
+            <Link to="/duels" className="text-sm text-sky-200 hover:text-white">← Alle Duelle</Link>
+            <h1 className="h-title">Freundesduelle</h1>
+          </header>
+          {error && <p role="alert" className="card border-rose-300/15 text-sm text-rose-200">{error}</p>}
+          {loading && <p role="status" className="text-sm text-slate-400">Duell wird geladen …</p>}
+        </>
+      )}
+      {!duelId && (
+        <>
+          <header className="relative isolate overflow-hidden rounded-3xl border border-white/[0.06] bg-ink-950/40 px-5 py-7 sm:px-8 sm:py-9">
+            <div aria-hidden="true" className="absolute -right-24 -top-40 -z-10 h-96 w-96 rounded-full border border-violet-300/20 bg-[radial-gradient(circle_at_40%_30%,rgba(139,92,246,0.35),rgba(30,27,75,0.6)_45%,transparent_70%)] shadow-[0_0_80px_10px_rgba(99,102,241,0.25)] sm:-right-10" />
+            <div aria-hidden="true" className="absolute -right-24 -top-40 -z-10 h-96 w-96 rounded-full bg-[repeating-linear-gradient(90deg,transparent_0_22px,rgba(165,180,252,0.07)_22px_23px)] sm:-right-10" />
+            <div className="flex items-start gap-4">
+              <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-400/30 to-indigo-500/10 text-violet-100 shadow-[0_0_30px_-8px_rgba(139,92,246,0.9)] sm:h-16 sm:w-16">
+                <Swords size={30} />
+              </span>
+              <div className="min-w-0">
+                <Link to="/friends" className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-200/80 hover:text-white">← Freunde</Link>
+                <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">Freundesduelle</h1>
+                <p className="mt-2 max-w-xl text-sm text-slate-300 sm:text-base">Tritt gegen deine Freunde an und zeig, wer die meisten Flaggen kennt!</p>
+              </div>
             </div>
-            <button type="submit" className="btn btn-primary w-full sm:w-auto" disabled={busy || !friends.some((friend) => friend.user_id === target)}>Herausfordern</button>
-          </form>
-          <section className="card space-y-3">
-            <h2 className="font-display text-lg font-semibold">Einladungen und Duelle</h2>
-            {duels.length === 0 && <p className="text-sm text-slate-400">Noch keine Duelle vorhanden.</p>}
-            {duels.map((item) => (
-              <Link key={item.id} to={`/duels/${item.id}`} className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] p-3 hover:bg-white/[0.04]">
-                <span>{item.opponent_name}</span>
-                <span className="text-sm text-slate-400">{item.status === 'pending' ? item.is_challenger ? 'Einladung gesendet' : 'Einladung erhalten' : item.status === 'running' ? 'Duell läuft' : 'Duell beendet'} · {item.my_score}:{item.opponent_score}</span>
+          </header>
+
+          {error && <p role="alert" className="card border-rose-300/15 text-sm text-rose-200">{error}</p>}
+
+          <section aria-label="Duellbilanz" className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto] lg:items-stretch">
+            <StatCard icon={<Trophy size={22} />} value={stats.played} label="Duelle gespielt" accent="bg-violet-500/20 text-violet-200" />
+            <StatCard icon={<Trophy size={22} />} value={stats.wins} label="Siege" accent="bg-emerald-500/15 text-emerald-300" />
+            <StatCard icon={<Trophy size={22} />} value={stats.losses} label="Niederlagen" accent="bg-rose-500/15 text-rose-300" />
+            <button
+              type="button"
+              aria-expanded={formOpen}
+              aria-controls="new-duel"
+              onClick={() => openForm()}
+              className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-violet-300/40 bg-gradient-to-r from-violet-600 to-indigo-500 px-6 font-display text-lg font-bold text-white shadow-[0_0_32px_-8px_rgba(139,92,246,0.9)] transition hover:from-violet-500 hover:to-indigo-400 col-span-3 lg:col-span-1"
+            >
+              <Plus size={22} /> Neues Duell starten
+            </button>
+          </section>
+          <p className="-mt-3 text-xs text-slate-500">Bilanz aus deinen laufenden Duellen und denen der letzten 24 Stunden.</p>
+
+          {formOpen && (
+            <form id="new-duel" onSubmit={challenge} className="space-y-4 rounded-2xl border border-violet-300/25 bg-ink-900/80 p-5 shadow-[0_0_40px_-16px_rgba(139,92,246,0.8)]">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className="font-display text-lg font-semibold text-white">Freund herausfordern</h2>
+                <button type="button" className="grid h-10 w-10 place-items-center rounded-xl text-slate-400 hover:bg-white/5 hover:text-white" aria-label="Neues Duell schließen" onClick={() => setFormOpen(false)}><X size={18} /></button>
+              </div>
+              {!loading && friends.length === 0 ? (
+                <p className="text-sm text-slate-300">Du hast noch keine Freunde für ein Duell. <Link to="/friends" className="font-semibold text-violet-200 underline-offset-2 hover:underline">Freunde hinzufügen</Link></p>
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <label className="space-y-1 text-sm text-slate-300">Freund
+                      <select ref={friendSelect} className="input w-full" value={target} onChange={(event) => setTarget(event.target.value)} required>
+                        <option value="">Freund auswählen</option>
+                        {friends.map((friend) => <option key={friend.user_id} value={friend.user_id}>{friend.username}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-sm text-slate-300">Spielzeit
+                      <select className="input w-full" value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
+                        {[30, 60, 90, 120].map((value) => <option key={value} value={value}>{value} Sekunden</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1 text-sm text-slate-300">Kontinent
+                      <select className="input w-full" value={region} onChange={(event) => setRegion(event.target.value as DuelRegion)}>
+                        {DUEL_REGIONS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  <button type="submit" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-5 font-semibold text-white transition hover:from-violet-500 hover:to-indigo-400 disabled:opacity-50 sm:w-auto" disabled={busy || !friends.some((friend) => friend.user_id === target)}>
+                    <Swords size={17} /> Herausfordern
+                  </button>
+                </>
+              )}
+            </form>
+          )}
+
+          <section aria-label="Deine Duelle" className="space-y-4">
+            <div role="tablist" aria-label="Duelle filtern" className="flex gap-1 border-b border-violet-300/15">
+              {TABS.map((item) => {
+                const selected = tab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    id={`duel-tab-${item.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    aria-controls="duel-tabpanel"
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => setTab(item.id)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+                      event.preventDefault();
+                      const index = TABS.findIndex((entry) => entry.id === tab);
+                      const next = TABS[(index + (event.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length];
+                      setTab(next.id);
+                      document.getElementById(`duel-tab-${next.id}`)?.focus();
+                    }}
+                    className={`-mb-px flex min-h-11 min-w-0 flex-1 items-center whitespace-nowrap justify-center gap-1.5 rounded-t-xl border-b-2 px-1.5 py-3 text-xs font-semibold transition sm:flex-none sm:gap-2 sm:px-4 sm:text-base ${
+                      selected ? 'border-violet-400 bg-violet-500/15 text-white' : 'border-transparent text-slate-400 hover:bg-white/[0.03] hover:text-slate-100'
+                    }`}
+                  >
+                    <item.icon size={17} aria-hidden="true" className="hidden shrink-0 sm:block" />
+                    <span className="sm:hidden">{item.short}</span><span className="hidden sm:inline">{item.label}</span>
+                    <span className={`grid min-w-6 place-items-center rounded-full px-1.5 text-xs ${selected ? 'bg-violet-400/30 text-white' : 'bg-white/10 text-slate-300'}`}>{counts[item.id]}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div id="duel-tabpanel" role="tabpanel" aria-labelledby={`duel-tab-${tab}`} className="space-y-3">
+              {loading ? (
+                <p role="status" className="space-y-3">
+                  <span className="sr-only">Duelle werden geladen …</span>
+                  {[0, 1].map((item) => <span key={item} aria-hidden="true" className="skeleton block h-24 rounded-2xl" />)}
+                </p>
+              ) : visible.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-white/10 px-5 py-10 text-center">
+                  <p className="font-display text-lg font-semibold text-white">{EMPTY[tab].title}</p>
+                  <p className="mt-1 text-sm text-slate-400">{EMPTY[tab].text}</p>
+                </div>
+              ) : (
+                visible.map((item) => (
+                  <DuelCard
+                    key={item.id}
+                    duel={item}
+                    friend={friends.find((friend) => friend.user_id === item.opponent_id)}
+                    now={now}
+                    busy={busy}
+                    onAccept={() => act(item.id, 'accept', true)}
+                    onDecline={() => act(item.id, 'decline')}
+                    onCancel={() => act(item.id, 'cancel')}
+                  />
+                ))
+              )}
+            </div>
+          </section>
+
+          <section aria-label="Weitere Aktionen" className="grid gap-4 md:grid-cols-2">
+            <ActionCard icon={<Users size={30} />} title="Freund einladen" text="Füge Freunde hinzu und fordere sie direkt zu einem Duell heraus." tone="violet">
+              <Link to="/friends" aria-label="Freund einladen" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-300/50 text-violet-100 transition after:absolute after:inset-0 group-hover:bg-violet-500/30">
+                <ArrowRight size={20} />
               </Link>
-            ))}
+            </ActionCard>
+            <ActionCard icon={<Dices size={30} />} title="Zufallsduell" text={friends.length ? 'Wähle einen zufälligen Freund für ein schnelles Duell.' : 'Sobald du Freunde hast, wählen wir einen zufällig aus.'} tone="blue">
+              <button type="button" aria-label="Zufallsduell vorbereiten" disabled={loading || friends.length === 0} onClick={randomDuel} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-sky-300/50 text-sky-100 transition after:absolute after:inset-0 group-hover:bg-sky-500/30 disabled:opacity-40">
+                <ArrowRight size={20} />
+              </button>
+            </ActionCard>
           </section>
         </>
       )}
       {duel && (
         <section className="card space-y-5">
           <h2 className="font-display text-xl font-semibold">Duell gegen {duel.opponent_name}</h2>
-          <p className="text-sm text-slate-400">{duel.duration} Sekunden · {REGIONS.find((item) => item.id === duel.region)?.label}</p>
+          <p className="text-sm text-slate-400">{duel.duration} Sekunden · {regionLabel(duel.region)}</p>
           <div className="grid grid-cols-2 gap-3 text-center">
             <div className="rounded-xl bg-white/[0.04] p-3">Du <strong className="block text-2xl">{duel.my_score}</strong></div>
             <div className="rounded-xl bg-white/[0.04] p-3">{duel.opponent_name}<strong className="block text-2xl">{duel.opponent_score}</strong></div>
