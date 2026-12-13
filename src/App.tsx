@@ -2,7 +2,6 @@ import { lazy, ReactNode, Suspense } from 'react';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { motion, MotionConfig } from 'framer-motion';
 import { VariantHome, VariantLayout } from './components/variants/VariantRoutes';
-import { UiVariantSwitcher } from './components/UiVariantSwitcher';
 import Play from './pages/Play';
 import Game from './pages/Game';
 import { useStore } from './store/StoreContext';
@@ -57,7 +56,6 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
-      <UiVariantSwitcher />
     </MotionConfig>
   );
 }

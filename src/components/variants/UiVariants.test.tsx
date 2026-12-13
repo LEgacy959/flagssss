@@ -112,36 +112,38 @@ describe('UI variants', () => {
     });
   }
 
-  it('switches variants at runtime without a reload and remembers the choice', async () => {
+  it('switches variants from the settings page without a reload and remembers the choice', async () => {
     storage.setItem('flagmania:ui-variant', '1');
-    const listeners = new Map<string, unknown>();
-    Object.defineProperty(globalThis, 'window', {
-      configurable: true,
-      value: { location: { search: '' }, addEventListener: (type: string, fn: unknown) => listeners.set(type, fn), removeEventListener: (type: string) => listeners.delete(type) },
-    });
-    const renderer = await renderApp({ enabled: true });
+    const renderer = await renderApp({ enabled: true, path: '/settings' });
     try {
-      await waitFor(renderer, HOME_MARKERS[1]);
-      const toggle = renderer.root.find((node) => node.type === 'button' && String(node.props['aria-label'] ?? '').startsWith('UI-Variante wechseln'));
-      await act(async () => toggle.props.onClick());
-      const arena = renderer.root.find((node) => node.type === 'button' && node.props.role === 'radio' && node.findAll((child) => child.children.includes('Arena')).length > 0);
-      await act(async () => arena.props.onClick());
-      await waitFor(renderer, HOME_MARKERS[3]);
-      assert.equal(storage.getItem('flagmania:ui-variant'), '3');
-      assert.equal(attributes.get('data-ui'), '3');
+      await waitFor(renderer, 'Design');
+      const radios = renderer.root.findAll((node) => node.type === 'button' && node.props.role === 'radio' && node.findAll((child) => child.children.includes('Atlas')).length > 0);
+      assert.equal(radios.length, 1, 'the settings page shows one Atlas option');
+      await act(async () => radios[0].props.onClick());
+      assert.equal(storage.getItem('flagmania:ui-variant'), '2');
+      assert.equal(attributes.get('data-ui'), '2');
+      await waitFor(renderer, 'Gemeinschaft');
     } finally {
       act(() => renderer.unmount());
-      delete (globalThis as { window?: unknown }).window;
     }
   });
 
-  it('keeps disabled builds on variant 1 without a switcher', async () => {
+  it('hides the design settings in builds without variants', async () => {
+    const renderer = await renderApp({ enabled: false, path: '/settings' });
+    try {
+      await waitFor(renderer, 'Lokale Daten');
+      assert.equal(renderer.root.findAll((node) => node.props['aria-label'] === 'UI-Variante').length, 0);
+    } finally {
+      act(() => renderer.unmount());
+    }
+  });
+
+  it('keeps disabled builds on variant 1 regardless of the stored choice', async () => {
     storage.setItem('flagmania:ui-variant', '3');
     const renderer = await renderApp({ enabled: false });
     try {
       await waitFor(renderer, HOME_MARKERS[1]);
       assert.equal(text(renderer).includes(HOME_MARKERS[3]), false);
-      assert.equal(renderer.root.findAll((node) => node.type === 'button' && String(node.props['aria-label'] ?? '').startsWith('UI-Variante')).length, 0);
       assert.equal(attributes.get('data-ui'), '1');
     } finally {
       act(() => renderer.unmount());
