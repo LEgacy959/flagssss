@@ -2,9 +2,14 @@ import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Check, Flame, Heart, Home, Lightbulb, LogOut, RotateCcw, SkipForward, Timer, Trophy, X, Zap } from 'lucide-react';
-import { CONTINENTS, Country } from '../data/countries';
+import { CONTINENTS, COUNTRIES, COUNTRY_BY_ISO, Country } from '../data/countries';
 import { FlagImage, FlagThumb } from '../components/FlagImage';
 import { Progress } from '../components/ui';
+import { accountProgress, isAccountXpConfig } from '../lib/accountXp';
+import { features } from '../lib/features';
+import { supabaseConfigured } from '../lib/supabase';
+import { markOnlineQuestionReady, startOnlineRun, submitOnlineAnswer, submitOnlineRun } from '../services/onlineRunService';
+import { useAccountXp } from '../context/AccountXpContext';
 import {
   buildFixedQuestions,
   canAdvanceQuestion,
@@ -23,6 +28,7 @@ import { isCorrect, suggest } from '../lib/match';
 import { play } from '../lib/sound';
 import { utcDayKey } from '../lib/storage';
 import { AnswerLog, RunResult, useStore } from '../store/StoreContext';
+import { useAuth } from '../context/AuthContext';
 
 type Phase = 'ask' | 'feedback' | 'done';
 
@@ -32,6 +38,30 @@ interface Feedback {
   gained: number;
   country: Country;
   guess: string;
+}
+
+/** Account XP of a round. Only server-verified rounds of regular accounts can reach "awarded". */
+type XpStatus =
+  | { kind: 'none' }
+  | { kind: 'pending' }
+  | { kind: 'awarded'; gained: number; total: number | null }
+  | { kind: 'not-eligible' }
+  | { kind: 'incomplete' }
+  | { kind: 'failed'; message: string; retry: boolean };
+
+/** Server-side run of a regular account (pilot: World · Schwer). Frozen at the start of the round. */
+interface OnlineRun {
+  userId: string;
+  status: 'starting' | 'ready' | 'failed';
+  sessionId: string | null;
+  total: number | null;
+  pending: boolean;
+  error: string | null;
+}
+
+/** The server reveals the answer country only by name; map it back for local statistics. */
+function countryFromAnswer(answer: { de: string; en: string }, fallback: Country): Country {
+  return COUNTRIES.find((country) => country.de === answer.de && country.en === answer.en) ?? { ...fallback, de: answer.de, en: answer.en };
 }
 
 export default function Game() {
@@ -55,16 +85,28 @@ export default function Game() {
 function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void }) {
   const navigate = useNavigate();
   const { settings, recordRun, store } = useStore();
+  const { user, loading: authLoading } = useAuth();
+  const accountXp = useAccountXp();
+  const startingAccount = useRef(!authLoading && user && !user.is_anonymous ? user.id : undefined);
   const rules = useMemo(() => rulesFor(config), [config]);
   const [, force] = useReducer((x: number) => x + 1, 0);
 
+  // Guests, anonymous accounts and other modes play locally and never earn account XP.
+  const onlineRef = useRef<OnlineRun | null | undefined>(undefined);
+  if (onlineRef.current === undefined) {
+    onlineRef.current = features.accountXp && supabaseConfigured && isAccountXpConfig(config) && !authLoading && user && !user.is_anonymous
+      ? { userId: user.id, status: 'starting', sessionId: null, total: null, pending: false, error: null }
+      : null;
+  }
+  const online = onlineRef.current;
+
   const fixedRef = useRef<Question[] | null>(null);
   const streamRef = useRef<QuestionStream | null>(null);
-  if (fixedRef.current === null && streamRef.current === null) {
+  if (!online && fixedRef.current === null && streamRef.current === null) {
     if (rules.maxQuestions !== null) fixedRef.current = buildFixedQuestions(config, rules);
     else streamRef.current = new QuestionStream(config, rules);
   }
-  const total = fixedRef.current ? fixedRef.current.length : rules.maxQuestions;
+  const total = online ? online.total : fixedRef.current ? fixedRef.current.length : rules.maxQuestions;
 
   const getQuestion = (index: number, level: number): Question | null =>
     fixedRef.current ? fixedRef.current[index] ?? null : streamRef.current!.next(level);
@@ -87,14 +129,62 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     finished: false,
     feedback: null as Feedback | null,
     result: null as RunResult | null,
+    xp: { kind: 'none' } as XpStatus,
   });
-  if (g.current.question === null) {
+  if (authLoading || user?.is_anonymous || startingAccount.current !== user?.id) startingAccount.current = undefined;
+  if (!online && g.current.question === null) {
     g.current.question = getQuestion(0, 1);
     g.current.qStart = Date.now();
   }
 
-  const latest = useRef({ recordRun, sound: settings.sound });
-  latest.current = { recordRun, sound: settings.sound };
+  const latest = useRef({ recordRun, sound: settings.sound, userId: user?.id, refreshAccountXp: accountXp.refresh });
+  latest.current = { recordRun, sound: settings.sound, userId: user?.id, refreshAccountXp: accountXp.refresh };
+  const accountChanged = () => !!online && latest.current.userId !== online.userId;
+
+  // Start the server-side run once; the server chooses and stores all questions.
+  const startRequested = useRef(false);
+  useEffect(() => {
+    const run = onlineRef.current;
+    if (!run || startRequested.current) return;
+    startRequested.current = true;
+    startOnlineRun(config, crypto.randomUUID())
+      .then((ticket) => {
+        if (g.current.finished) return;
+        run.sessionId = ticket.sessionId;
+        run.total = ticket.questionCount;
+        run.status = 'ready';
+        g.current.question = ticket.question;
+        g.current.startedAt = Date.now();
+        g.current.qStart = Date.now();
+        force();
+      })
+      .catch(() => {
+        run.status = 'failed';
+        force();
+      });
+  }, [config]);
+
+  /** Submits a complete server-side run; XP come only from the server ledger. */
+  const submitRunXp = () => {
+    const s = g.current;
+    const run = onlineRef.current;
+    if (!run?.sessionId) return;
+    s.xp = { kind: 'pending' };
+    submitOnlineRun(run.sessionId)
+      .then(async ({ xp }) => {
+        if (xp === null) {
+          s.xp = { kind: 'not-eligible' };
+        } else {
+          const total = run.userId === latest.current.userId ? await latest.current.refreshAccountXp() : null;
+          s.xp = { kind: 'awarded', gained: xp, total };
+        }
+        force();
+      })
+      .catch(() => {
+        s.xp = { kind: 'failed', message: 'Die Runde konnte nicht vom Server bestätigt werden. Es wurden keine XP gutgeschrieben.', retry: true };
+        force();
+      });
+  };
   const timeoutRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -117,9 +207,19 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     s.phase = 'done';
     if (s.answers.length > 0) {
       s.result = latest.current.recordRun({ config, score: s.score, answers: [...s.answers], bestCombo: s.bestCombo });
-      play(s.result.leveledUp ? 'levelup' : 'gameover', latest.current.sound);
+      // With account XP, local level-ups are not shown, so they do not play the level-up sound either.
+      play(s.result.leveledUp && !features.accountXp ? 'levelup' : 'gameover', latest.current.sound);
     } else {
       play('gameover', latest.current.sound);
+    }
+    if (online?.sessionId) {
+      if (accountChanged()) {
+        s.xp = { kind: 'failed', message: 'Das Konto hat sich während der Runde geändert. Es wurden keine XP gutgeschrieben.', retry: false };
+      } else if (online.total !== null && s.answers.length === online.total) {
+        submitRunXp();
+      } else {
+        s.xp = { kind: 'incomplete' };
+      }
     }
     force();
   };
@@ -127,6 +227,43 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const nextQuestion = () => {
     const s = g.current;
     if (!canAdvanceQuestion(s)) return;
+    if (online) {
+      if (online.pending || !online.sessionId) return;
+      clearTimer();
+      const nextIndex = s.index + 1;
+      if (online.total !== null && nextIndex >= online.total) {
+        finish();
+        return;
+      }
+      if (accountChanged()) {
+        finish();
+        return;
+      }
+      online.pending = true;
+      online.error = null;
+      force();
+      markOnlineQuestionReady(online.sessionId, nextIndex)
+        .then((question) => {
+          online.pending = false;
+          if (s.finished) return;
+          s.index = nextIndex;
+          s.question = question;
+          s.hintsUsed = 0;
+          s.feedback = null;
+          s.phase = 'ask';
+          s.locked = false;
+          s.qStart = Date.now();
+          setInput('');
+          setHl(-1);
+          force();
+        })
+        .catch(() => {
+          online.pending = false;
+          online.error = 'Die nächste Frage konnte nicht geladen werden. Bitte versuche es erneut.';
+          force();
+        });
+      return;
+    }
     clearTimer();
     const nextIndex = s.index + 1;
     if (
@@ -160,8 +297,60 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     force();
   };
 
+  /** Server-side answer check: score, combo and correctness come from run-answer. */
+  const submitOnline = (run: OnlineRun, guess: string | null, picked?: Country) => {
+    const s = g.current;
+    if (!canSubmitAnswer(s) || !s.question || !run.sessionId || run.pending) return;
+    const skipped = guess === null && !picked;
+    const text = (picked ? picked.de : guess ?? '').trim().slice(0, 128);
+    if (!skipped && !text) return;
+    if (accountChanged()) {
+      finish();
+      return;
+    }
+    s.locked = true;
+    run.pending = true;
+    run.error = null;
+    force();
+    const index = s.index;
+    const question = s.question;
+    submitOnlineAnswer(run.sessionId, index, skipped ? 'skip' : 'text', skipped ? null : text)
+      .then((result) => {
+        run.pending = false;
+        if (s.finished || s.index !== index) return;
+        const country = countryFromAnswer(result.answerCountry, question.country);
+        s.score = result.score;
+        s.combo = result.combo;
+        s.bestCombo = result.bestCombo;
+        if (result.correct) play(s.combo > 0 && s.combo % 5 === 0 ? 'combo' : 'correct', latest.current.sound, s.combo);
+        else play('wrong', latest.current.sound);
+        s.answers.push({ iso: country.iso, correct: result.correct, time: result.answerMs / 1000 });
+        s.feedback = {
+          correct: result.correct,
+          skipped,
+          gained: result.gained,
+          country,
+          guess: picked ? (settings.lang === 'de' ? picked.de : picked.en) : guess ?? '',
+        };
+        s.phase = 'feedback';
+        clearTimer();
+        timeoutRef.current = window.setTimeout(() => nextRef.current(), result.correct ? 900 : 2000);
+        force();
+      })
+      .catch(() => {
+        run.pending = false;
+        s.locked = false;
+        run.error = 'Die Antwort konnte nicht übermittelt werden. Bitte versuche es erneut.';
+        force();
+      });
+  };
+
   const submit = (guess: string | null, picked?: Country) => {
     const s = g.current;
+    if (online) {
+      submitOnline(online, guess, picked);
+      return;
+    }
     if (!canSubmitAnswer(s) || !s.question) return;
     if (isTimeExpired(rules.timeLimit, s.endAt, Date.now())) {
       finish();
@@ -259,6 +448,33 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const nextRef = useRef(nextQuestion);
   nextRef.current = nextQuestion;
 
+  if (online && online.status !== 'ready') {
+    const failed = online.status === 'failed';
+    return (
+      <div className="card mx-auto flex max-w-xl flex-col items-center gap-3 py-10 text-center" role={failed ? 'alert' : 'status'}>
+        {failed ? (
+          <>
+            <h1 className="font-display text-xl font-bold text-white">Gewertete Runde nicht verfügbar</h1>
+            <p className="text-sm text-slate-400">Die Runde konnte nicht auf dem Server gestartet werden. Ohne Serverprüfung werden keine Konto-XP vergeben.</p>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <button className="btn-primary" onClick={onRestart}>
+                <RotateCcw size={16} /> Erneut versuchen
+              </button>
+              <button className="btn-ghost" onClick={() => navigate('/play')}>
+                <Home size={16} /> Zur Modusauswahl
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="h-10 w-10 animate-spin rounded-full border-2 border-white/10 border-t-neon-violet" aria-hidden="true" />
+            <p className="text-sm text-slate-400">Gewertete Runde wird vorbereitet …</p>
+          </>
+        )}
+      </div>
+    );
+  }
+
   if (!q) {
     return (
       <div className="card mx-auto flex max-w-xl flex-col items-center gap-3 py-10 text-center">
@@ -275,6 +491,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const hintsLeft = rules.hints - s.hintsUsed;
   const country = q.country;
   const name = settings.lang === 'de' ? country.de : country.en;
+  // Online questions do not reveal the country; the feedback carries the answer from the server.
+  const feedbackName = s.feedback ? (settings.lang === 'de' ? s.feedback.country.de : s.feedback.country.en) : name;
   const correctCount = s.answers.filter((answer) => answer.correct).length;
   const accuracy = s.answers.length ? Math.round((correctCount / s.answers.length) * 100) : 0;
   const elapsed = Math.max(0, Math.round((Date.now() - g.current.startedAt) / 1000));
@@ -314,7 +532,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
           <div className="truncate font-display text-lg font-semibold text-white">{modeLabel(config)}</div>
           <div className="mt-0.5 text-xs text-slate-400">
             {total ? `Frage ${Math.min(s.index + 1, total)} / ${total}` : `Frage ${s.index + 1}`}
-            {rules.levels && ` · Level ${1 + Math.floor(s.answers.length / 4)}`}
+            {rules.levels && ` · Spielstufe ${1 + Math.floor(s.answers.length / 4)}`}
+            {online && ' · Gewertet für Konto-XP'}
           </div>
         </div>
         <button onClick={quit} className="btn-ghost shrink-0 text-sm" aria-label="Spiel beenden">
@@ -390,13 +609,13 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                 {s.feedback.correct ? `Richtig! +${s.feedback.gained}` : s.feedback.skipped ? 'Übersprungen' : 'Leider falsch'}
               </div>
               <div className="mt-1 text-white">
-                {s.feedback.correct ? name : `Richtig wäre: ${name}`}
+                {s.feedback.correct ? feedbackName : `Richtig wäre: ${feedbackName}`}
                 {!s.feedback.correct && !s.feedback.skipped && s.feedback.guess && (
                   <span className="text-slate-400"> (deine Antwort: {s.feedback.guess})</span>
                 )}
               </div>
               {!s.finished && (
-                <button onClick={nextQuestion} className="btn-primary mt-3">
+                <button onClick={nextQuestion} className="btn-primary mt-3" disabled={!!online?.pending}>
                   Weiter ↵
                 </button>
               )}
@@ -465,7 +684,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
               <div className="mt-3 flex flex-wrap justify-between gap-2">
                 <button
                   className="btn-ghost text-sm"
-                  disabled={hintsLeft <= 0}
+                  disabled={hintsLeft <= 0 || !!online}
                   onClick={() => {
                     if (g.current.hintsUsed < rules.hints) {
                       g.current.hintsUsed += 1;
@@ -477,11 +696,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                   <Lightbulb size={16} /> Hinweis ({Math.max(0, hintsLeft)})
                 </button>
                 <div className="flex gap-2">
-                  <button className="btn-ghost text-sm" onClick={() => submit(null)}>
+                  <button className="btn-ghost text-sm" onClick={() => submit(null)} disabled={!!online?.pending}>
                     <SkipForward size={16} /> Überspringen
                   </button>
                   {!options && (
-                    <button className="btn-primary text-sm" onClick={onEnter} disabled={!input.trim() && hl < 0}>
+                    <button className="btn-primary text-sm" onClick={onEnter} disabled={(!input.trim() && hl < 0) || !!online?.pending}>
                       Prüfen ↵
                     </button>
                   )}
@@ -490,6 +709,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
             </motion.div>
           )}
         </AnimatePresence>
+        {online?.error && !s.finished && (
+          <p className="w-full rounded-xl border border-rose-300/20 bg-rose-500/10 px-4 py-3 text-center text-sm text-rose-100" role="alert">
+            {online.error}
+          </p>
+        )}
       </div>
 
       {s.phase === 'done' && (
@@ -542,7 +766,18 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
             </div>
             {s.result && (
               <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-sm text-slate-300">
-                <div className="font-semibold text-indigo-100">+{s.result.xp} XP{s.result.leveledUp && ` · Level ${s.result.level} erreicht! 🎉`}</div>
+                {features.accountXp ? (
+                  <RoundXp
+                    xp={s.xp}
+                    online={!!online}
+                    hint={user && !user.is_anonymous
+                      ? 'Konto-XP gibt es derzeit nur für vollständige Runden in World · Schwer.'
+                      : 'Konto-XP gibt es nur mit einem angemeldeten Konto.'}
+                    onRetry={submitRunXp}
+                  />
+                ) : (
+                  <div className="font-semibold text-indigo-100">+{s.result.xp} XP{s.result.leveledUp && ` · Level ${s.result.level} erreicht! 🎉`}</div>
+                )}
                 {s.result.newAchievements.map((a) => (
                   <div key={a.id} className="mt-1 text-amber-200">
                     🏅 {a.name}
@@ -553,7 +788,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
             {s.answers.some((a) => !a.correct) && (
               <div className="mt-3 flex flex-wrap justify-center gap-1.5">
                 {s.answers
-                  .filter((a) => !a.correct)
+                  .filter((a) => !a.correct && COUNTRY_BY_ISO[a.iso])
                   .map((a, i) => (
                     <FlagThumb key={`${a.iso}-${i}`} iso={a.iso} className="h-6" />
                   ))}
@@ -569,6 +804,60 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
             </div>
           </motion.div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function RoundXp({ xp, online, hint, onRetry }: { xp: XpStatus; online: boolean; hint: string | null; onRetry: () => void }) {
+  if (!online || xp.kind === 'none') {
+    return (
+      <>
+        <div className="font-semibold text-indigo-100">XP sind für diese Runde nicht verfügbar.</div>
+        {hint && <div className="mt-1 text-xs text-slate-400">{hint}</div>}
+      </>
+    );
+  }
+  if (xp.kind === 'pending') {
+    return <div className="font-semibold text-indigo-100" role="status">Konto-XP werden vom Server bestätigt …</div>;
+  }
+  if (xp.kind === 'incomplete') {
+    return <div className="font-semibold text-indigo-100">Nur vollständig gespielte Runden werden gewertet. Es wurden keine Konto-XP vergeben.</div>;
+  }
+  if (xp.kind === 'not-eligible') {
+    return <div className="font-semibold text-indigo-100">Für diese Runde wurden keine Konto-XP vergeben.</div>;
+  }
+  if (xp.kind === 'failed') {
+    return (
+      <div role="alert">
+        <div className="font-semibold text-rose-200">{xp.message}</div>
+        {xp.retry && (
+          <button className="btn-ghost mt-2 text-sm" onClick={onRetry}>
+            <RotateCcw size={14} /> Erneut bestätigen
+          </button>
+        )}
+      </div>
+    );
+  }
+  const level = xp.total === null ? null : accountProgress(xp.total);
+  return (
+    <div role="status">
+      <div className="font-display text-lg font-semibold text-indigo-100">+{xp.gained.toLocaleString('de-DE')} Konto-XP</div>
+      {level ? (
+        <div className="mt-2 space-y-1.5 text-left">
+          <div className="flex justify-between text-xs text-slate-400">
+            <span>
+              Level {level.level} · <span style={{ color: level.rank.color }}>{level.rank.name}</span>
+            </span>
+            <span>Konto: {level.totalXp.toLocaleString('de-DE')} XP</span>
+          </div>
+          <Progress value={level.pct} />
+          <div className="text-xs text-slate-500">
+            Noch {level.remaining.toLocaleString('de-DE')} XP bis Level {level.level + 1}
+          </div>
+        </div>
+      ) : (
+        <div className="mt-1 text-xs text-slate-400">Der Kontostand konnte gerade nicht geladen werden.</div>
       )}
     </div>
   );

@@ -1,0 +1,210 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import { act, createElement } from 'react';
+import TestRenderer from 'react-test-renderer';
+import { createServer } from 'vite';
+
+const USER = '123e4567-e89b-42d3-a456-426614174000';
+const SESSION = '223e4567-e89b-42d3-a456-426614174000';
+const FLAG = 'data:image/png;base64,iVBORw0KGgo=';
+const question = (index: number) => ({ id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, flagData: FLAG, continent: 'EU' });
+
+type Scenario = 'account-complete' | 'guest' | 'anonymous' | 'account-quit' | 'account-other-mode';
+
+it('awards account XP only for complete server-verified World hard rounds of signed-in accounts', async () => {
+  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalFetch = globalThis.fetch;
+  const originalAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+  const values = new Map<string, string>();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, String(value)),
+    removeItem: (key: string) => values.delete(key),
+  } });
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: {
+    documentElement: { classList: { toggle: () => undefined } },
+    addEventListener: () => undefined, removeEventListener: () => undefined,
+  } });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const vite = await createServer({
+    configFile: false, envFile: false, logLevel: 'silent', optimizeDeps: { noDiscovery: true },
+    server: { middlewareMode: true }, appType: 'custom',
+    define: {
+      'import.meta.env.VITE_SUPABASE_URL': JSON.stringify('https://example.test'),
+      'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify('anon-test-key'),
+    },
+  });
+  let renderer: TestRenderer.ReactTestRenderer | undefined;
+  try {
+    const [{ supabase }, { AuthProvider, useAuth }, { AccountXpProvider }, { StoreProvider }, { default: Game },
+      { defaultStore }, { MemoryRouter }, { features }] = await Promise.all([
+      vite.ssrLoadModule('/src/lib/supabase.ts'), vite.ssrLoadModule('/src/context/AuthContext.tsx'),
+      vite.ssrLoadModule('/src/context/AccountXpContext.tsx'), vite.ssrLoadModule('/src/store/StoreContext.tsx'),
+      vite.ssrLoadModule('/src/pages/Game.tsx'), vite.ssrLoadModule('/src/lib/storage.ts'),
+      vite.ssrLoadModule('react-router-dom'), vite.ssrLoadModule('/src/lib/features.ts'),
+    ]);
+    // The round advances by its own feedback timer; shorten it so 20 questions run quickly.
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+      setTimeout: (callback: () => void, delay?: number) => setTimeout(callback, Math.min(delay ?? 0, 5)),
+      clearTimeout, setInterval, clearInterval,
+      addEventListener: () => undefined, removeEventListener: () => undefined,
+    } });
+    assert.ok(supabase);
+    features.accountXp = true;
+
+    type Node = string | { children?: Node[] | null } | Node[] | null;
+    const flatten = (node: Node): string => typeof node === 'string' ? node
+      : Array.isArray(node) ? node.map(flatten).join(' ')
+      : node?.children ? node.children.map(flatten).join('') : '';
+    const text = () => flatten(renderer!.toJSON() as Node);
+    const button = (label: string) => renderer!.root.findAllByType('button').find((candidate) =>
+      candidate.children.some((child) => typeof child === 'string' && child.includes(label)));
+    const settle = async () => {
+      for (let i = 0; i < 5; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    };
+    let requestLog: () => string = () => '';
+    const waitFor = async (predicate: () => boolean, label: string) => {
+      for (let i = 0; i < 200 && !predicate(); i += 1) await settle();
+      assert.ok(predicate(), `${label}; requests: ${requestLog()}; alerts: ${(text().match(/Die [^"]+versuche es erneut\./g) ?? []).join(' | ')}`);
+    };
+    const click = async (label: string) => {
+      const target = button(label);
+      assert.ok(target, `button ${label}`);
+      await act(async () => { target!.props.onClick(); });
+      await settle();
+    };
+
+    for (const scenario of ['account-complete', 'guest', 'anonymous', 'account-quit', 'account-other-mode'] as Scenario[]) {
+      const store = defaultStore();
+      store.settings.sound = false;
+      // Old local XP must never be imported, shown or sent.
+      values.set('flagora:v1', JSON.stringify({ ...store, profile: { ...store.profile, xp: 5000, title: 'Altlast' } }));
+      const session = scenario === 'guest' ? null : {
+        access_token: 'token-a', user: { id: USER, is_anonymous: scenario === 'anonymous' },
+      };
+      supabase.auth.getSession = async () => ({ data: { session }, error: null });
+      supabase.auth.onAuthStateChange = () => ({ data: { subscription: { unsubscribe: () => undefined } } });
+
+      let accountTotal = 100;
+      let score = 0;
+      const requests: { path: string; body: unknown; authorization: string | null }[] = [];
+      requestLog = () => requests.map((request) => request.path.split('/').pop()).join(',');
+      globalThis.fetch = async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString());
+        const rawBody = init?.body ?? (input instanceof Request ? await input.clone().text() : null);
+        const body = rawBody ? JSON.parse(String(rawBody)) : null;
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        requests.push({ path: url.pathname, body, authorization: headers.get('authorization') });
+        if (url.pathname === '/rest/v1/rpc/get_my_verified_run_xp') return Response.json(accountTotal);
+        if (url.pathname === '/functions/v1/run-start') {
+          return Response.json({ sessionId: SESSION, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), config: body.config, questionCount: 20, question: question(0) });
+        }
+        if (url.pathname === '/functions/v1/run-answer') {
+          // The server decides correctness and score; the client only displays them.
+          const correct = body.index % 2 === 0;
+          if (correct) score += 150;
+          return Response.json({ index: body.index, correct, gained: correct ? 150 : 0, score, combo: correct ? 1 : 0, bestCombo: 1, answerMs: 1200, answerCountry: { de: 'Deutschland', en: 'Germany' } });
+        }
+        if (url.pathname === '/functions/v1/run-next') return Response.json({ index: body.index, question: question(body.index) });
+        if (url.pathname === '/functions/v1/run-submit') {
+          accountTotal += 442;
+          return Response.json({ verified: true, duplicate: false, result: { runId: SESSION, score, correct: 10, totalQuestions: 20 }, xp: 442 });
+        }
+        return Response.json({ message: `unexpected ${url.pathname}` }, { status: 500 });
+      };
+
+      const config = { mode: 'world', difficulty: scenario === 'account-other-mode' ? 'medium' : 'hard', includeTerritories: false };
+      function GameWhenReady() {
+        const { loading } = useAuth();
+        return loading ? null : createElement(Game);
+      }
+      await act(async () => {
+        renderer = TestRenderer.create(createElement(StoreProvider, null, createElement(AuthProvider, null,
+          createElement(AccountXpProvider, null, createElement(MemoryRouter, { initialEntries: [{ pathname: '/game', state: { config } }] },
+            createElement(GameWhenReady))))));
+      });
+      await settle();
+
+      const online = scenario === 'account-complete' || scenario === 'account-quit';
+      const count = (path: string) => requests.filter((request) => request.path === path).length;
+      if (online) {
+        const answers = scenario === 'account-complete' ? 20 : 1;
+        for (let i = 0; i < answers; i += 1) {
+          await waitFor(() => text().includes(`Frage ${i + 1} / 20`) && !!button('Überspringen'), `${scenario}: question ${i}`);
+          await click('Überspringen');
+          await waitFor(() => count('/functions/v1/run-answer') === i + 1, `${scenario}: answer ${i}`);
+        }
+        if (scenario === 'account-quit') {
+          await waitFor(() => text().includes('Frage 2 / 20'), `${scenario}: next question`);
+          await act(async () => { renderer!.root.findByProps({ 'aria-label': 'Spiel beenden' }).props.onClick(); });
+        }
+      } else {
+        await click('Überspringen');
+        await act(async () => { renderer!.root.findByProps({ 'aria-label': 'Spiel beenden' }).props.onClick(); });
+      }
+      await settle();
+      await waitFor(() => /Runde beendet/.test(text()), `${scenario}: result`);
+
+      const paths = requests.map((request) => request.path);
+      const functionCalls = paths.filter((path) => path.startsWith('/functions/'));
+      const output = text();
+      assert.doesNotMatch(output, /5\.000|5000|Altlast/, `${scenario}: local XP must not appear`);
+      assert.equal(paths.includes('/functions/v1/legacy-import'), false, scenario);
+
+      if (scenario === 'account-complete') {
+        await waitFor(() => /Level 3/.test(text()), 'account XP shown');
+        const done = text();
+        assert.match(done, /\+442 Konto-XP/);
+        assert.match(done, /Konto: 542 XP/);
+        assert.match(done, /Level 3 · Bronze/);
+        // 542 total: 100 (level 1) + 283 (level 2) reached, 159 of 520 in level 3.
+        assert.match(done, /Noch 361 XP bis Level 4/);
+        assert.equal(functionCalls.filter((path) => path === '/functions/v1/run-start').length, 1);
+        assert.equal(functionCalls.filter((path) => path === '/functions/v1/run-answer').length, 20);
+        assert.equal(functionCalls.filter((path) => path === '/functions/v1/run-next').length, 19);
+        assert.equal(functionCalls.filter((path) => path === '/functions/v1/run-submit').length, 1);
+        const submit = requests.find((request) => request.path === '/functions/v1/run-submit')!;
+        assert.deepEqual(submit.body, { sessionId: SESSION });
+        assert.equal(submit.authorization, 'Bearer token-a');
+        const start = requests.find((request) => request.path === '/functions/v1/run-start')!.body as { config: Record<string, unknown> };
+        assert.equal('xp' in start, false);
+        assert.deepEqual(start.config, config);
+        for (const request of requests.filter((item) => item.path === '/rest/v1/rpc/get_my_verified_run_xp')) {
+          assert.deepEqual(request.body ?? {}, {}, 'no local data is sent with the account XP request');
+        }
+        assert.ok(paths.filter((path) => path === '/rest/v1/rpc/get_my_verified_run_xp').length >= 2, 'total is reloaded after the round');
+      } else if (scenario === 'account-quit') {
+        assert.equal(functionCalls.includes('/functions/v1/run-submit'), false);
+        assert.match(output, /Nur vollständig gespielte Runden werden gewertet/);
+        assert.doesNotMatch(output, /\+442/);
+      } else {
+        assert.deepEqual(functionCalls, [], `${scenario}: local round without server calls`);
+        assert.match(output, /XP sind für diese Runde nicht verfügbar/);
+        assert.match(output, scenario === 'account-other-mode' ? /nur für vollständige Runden in World · Schwer/ : /nur mit einem angemeldeten Konto/);
+        if (scenario !== 'account-other-mode') {
+          assert.equal(paths.includes('/rest/v1/rpc/get_my_verified_run_xp'), false, `${scenario}: no account XP lookup`);
+        }
+      }
+      const saved = JSON.parse(values.get('flagora:v1')!);
+      // Local XP may remain in this browser (legacy local progress) but is never shown as or sent to account XP.
+      assert.equal(paths.some((path) => path.includes('legacy')), false, `${scenario}: local XP not uploaded`);
+      assert.equal(saved.profile.history.length, 1, `${scenario}: local statistics still recorded`);
+      await act(async () => renderer!.unmount());
+      renderer = undefined;
+    }
+  } finally {
+    if (renderer) await act(async () => renderer!.unmount());
+    await vite.close();
+    globalThis.fetch = originalFetch;
+    if (originalStorage) Object.defineProperty(globalThis, 'localStorage', originalStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else Reflect.deleteProperty(globalThis, 'document');
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (originalAct === undefined) delete (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
+    else (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = originalAct;
+  }
+});

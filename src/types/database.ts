@@ -138,6 +138,14 @@ export interface Database {
         Args: { p_run_id: string; p_user_id: string; p_question_index: number };
         Returns: Json;
       };
+      get_my_verified_run_xp: {
+        Args: Record<string, never>;
+        Returns: number;
+      };
+      get_verified_run_xp: {
+        Args: { p_run_id: string; p_user_id: string };
+        Returns: number | null;
+      };
       get_leaderboard_page: {
         Args: { p_scope: string; p_scope_key?: string; p_search?: string; p_limit?: number; p_offset?: number };
         Returns: { rank: number; user_id: string; username: string; avatar_key: string; best_score: number; total_points: number; games_played: number; accuracy: number; avatar_path: string | null }[];

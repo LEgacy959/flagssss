@@ -204,12 +204,21 @@ export async function markOnlineQuestionReady(sessionId: string, index: number):
   return parseQuestion(data.question);
 }
 
-export async function submitOnlineRun(sessionId: string) {
+export interface OnlineRunSubmission {
+  score: number;
+  /** XP stored for this run in the account ledger; null when the run earns no account XP. */
+  xp: number | null;
+}
+
+export async function submitOnlineRun(sessionId: string): Promise<OnlineRunSubmission> {
   if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
   const { data, error } = await supabase.functions.invoke('run-submit', { body: { sessionId } });
   if (error) throw error;
   if (!isRecord(data) || data.verified !== true || !isRecord(data.result) || typeof data.result.score !== 'number') {
     throw new Error('Der Server konnte das Spielergebnis nicht verifizieren.');
   }
-  return data.result.score;
+  if (data.xp !== null && (typeof data.xp !== 'number' || !Number.isSafeInteger(data.xp) || data.xp < 0)) {
+    throw new Error('Der Server hat ungültige Konto-XP zurückgegeben.');
+  }
+  return { score: data.result.score, xp: data.xp };
 }
