@@ -13,21 +13,21 @@
   --neon-blue: 147 180 238;
   --neon-cyan: 139 211 223;
   --neon-pink: 229 167 199;
-  --duel-100: 237 233 254;
-  --duel-200: 221 214 254;
-  --duel-300: 196 181 253;
-  --duel-400: 167 139 250;
-  --duel-500: 139 92 246;
-  --duel-600: 124 58 237;
-  --duelalt-100: 224 242 254;
-  --duelalt-200: 186 230 253;
-  --duelalt-300: 125 211 252;
-  --duelalt-400: 56 189 248;
-  --duelalt-500: 14 165 233;
-  --duelalt-600: 2 132 199;
-  --duel-end: 99 102 241;
-  --duel-glow: 139 92 246;
-  --duelalt-glow: 56 189 248;
+  --duel-100: 224 231 255;
+  --duel-200: 199 210 254;
+  --duel-300: 165 180 252;
+  --duel-400: 129 140 248;
+  --duel-500: 99 102 241;
+  --duel-600: 79 70 229;
+  --duelalt-100: 224 246 250;
+  --duelalt-200: 190 234 241;
+  --duelalt-300: 139 211 223;
+  --duelalt-400: 103 190 206;
+  --duelalt-500: 64 160 180;
+  --duelalt-600: 44 128 148;
+  --duel-end: 129 140 248;
+  --duel-glow: 99 102 241;
+  --duelalt-glow: 103 190 206;
   color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -351,6 +351,35 @@ a {
 }
 
 /* ---------- Duel overview: shape per UI variant (colours come from the --duel-* channels) ---------- */
+/* Classic: calm indigo like the rest of variant 1; primary buttons match .btn-primary, no neon glow. */
+[data-ui='1'] .duel-cta {
+  background-image: none;
+  background-color: rgb(129 140 248);
+  border-color: rgb(165 180 252 / 0.1);
+  color: rgb(var(--ink-950));
+  box-shadow: 0 10px 15px -3px rgb(30 27 75 / 0.25);
+}
+
+[data-ui='1'] .duel-cta:hover:not(:disabled) {
+  background-color: rgb(165 180 252);
+}
+
+[data-ui='1'] :is(.duel-surface:hover, .duel-hero) {
+  box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.2);
+}
+
+[data-ui='1'] .duel-surface {
+  background-color: rgb(var(--ink-800) / 0.8);
+}
+
+[data-ui='1'] .duel-hero {
+  background-color: rgb(var(--ink-800) / 0.75);
+}
+
+[data-ui='1'] .duel-hero-globe {
+  opacity: 0.6;
+}
+
 [data-ui='2'] :is(.duel-surface, .duel-cta, .duel-tab) {
   border-radius: 0.5rem;
 }
