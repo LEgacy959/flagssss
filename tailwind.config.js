@@ -4,8 +4,9 @@ export default {
   theme: {
     extend: {
       colors: {
-        ink: { 950: '#080c14', 900: '#0d1320', 800: '#131b2a', 700: '#1b2637', 600: '#28364b' },
-        neon: { violet: '#a5b4fc', blue: '#93b4ee', cyan: '#8bd3df', pink: '#e5a7c7' },
+        // Channels live in src/index.css (:root = variant 1 values) so UI variants can re-theme them.
+        ink: { 950: 'rgb(var(--ink-950) / <alpha-value>)', 900: 'rgb(var(--ink-900) / <alpha-value>)', 800: 'rgb(var(--ink-800) / <alpha-value>)', 700: 'rgb(var(--ink-700) / <alpha-value>)', 600: 'rgb(var(--ink-600) / <alpha-value>)' },
+        neon: { violet: 'rgb(var(--neon-violet) / <alpha-value>)', blue: 'rgb(var(--neon-blue) / <alpha-value>)', cyan: 'rgb(var(--neon-cyan) / <alpha-value>)', pink: 'rgb(var(--neon-pink) / <alpha-value>)' },
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'],

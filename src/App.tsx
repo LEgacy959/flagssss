@@ -1,8 +1,8 @@
 import { lazy, ReactNode, Suspense } from 'react';
 import { Route, Routes, Navigate, useLocation } from 'react-router-dom';
 import { motion, MotionConfig } from 'framer-motion';
-import { Layout } from './components/Layout';
-import Home from './pages/Home';
+import { VariantHome, VariantLayout } from './components/variants/VariantRoutes';
+import { UiVariantSwitcher } from './components/UiVariantSwitcher';
 import Play from './pages/Play';
 import Game from './pages/Game';
 import { useStore } from './store/StoreContext';
@@ -39,8 +39,8 @@ export default function App() {
     <MotionConfig reducedMotion={settings.animations ? 'user' : 'always'}>
       <Suspense fallback={<Loader />}>
         <Routes location={location}>
-          <Route element={<Layout />}>
-            <Route path="/" element={<Page><Home /></Page>} />
+          <Route element={<VariantLayout />}>
+            <Route path="/" element={<Page><VariantHome /></Page>} />
             <Route path="/play" element={<Page><Play /></Page>} />
             <Route path="/game" element={<Game />} />
             <Route path="/learn" element={<Page><Learn /></Page>} />
@@ -57,6 +57,7 @@ export default function App() {
           </Route>
         </Routes>
       </Suspense>
+      <UiVariantSwitcher />
     </MotionConfig>
   );
 }
