@@ -8,13 +8,15 @@ import { suggest } from '../lib/match';
 import { FlagImage, FlagThumb } from '../components/FlagImage';
 import { Empty } from '../components/ui';
 import { useStore } from '../store/StoreContext';
+import { useProgressProfile } from '../context/AccountXpContext';
 
 type Filter = Continent | 'ALL';
 
 const TIER_LABEL: Record<Country['tier'], string> = { 1: 'Bekannt', 2: 'Mittel', 3: 'Selten' };
 
 export default function Learn() {
-  const { store, settings } = useStore();
+  const { settings } = useStore();
+  const { profile } = useProgressProfile();
   const navigate = useNavigate();
   const lang = settings.lang;
   const [filter, setFilter] = useState<Filter>('ALL');
@@ -47,8 +49,8 @@ export default function Learn() {
   }, [pool, filter, query, lang]);
 
   const mistakes = useMemo(
-    () => store.profile.mistakes.filter((iso) => COUNTRY_BY_ISO[iso]),
-    [store.profile.mistakes],
+    () => profile.mistakes.filter((iso) => COUNTRY_BY_ISO[iso]),
+    [profile.mistakes],
   );
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export default function Learn() {
   };
 
   const similar = selected ? similarTo(selected.iso) : [];
-  const stat = selected ? store.profile.perCountry[selected.iso] : undefined;
+  const stat = selected ? profile.perCountry[selected.iso] : undefined;
 
   return (
     <div className="space-y-6">

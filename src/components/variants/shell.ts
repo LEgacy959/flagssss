@@ -1,11 +1,9 @@
 import { BarChart3, BookOpen, Home, LucideIcon, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
 import { useStore } from '../../store/StoreContext';
 import { useAuth } from '../../context/AuthContext';
-import { useAccountXp } from '../../context/AccountXpContext';
+import { useAccountXp, useProgressProfile } from '../../context/AccountXpContext';
 import { useDuelNotifications } from '../DuelNotifications';
-import { levelInfo, rankFor } from '../../lib/progress';
 import { accountProgress, accountXpLabel } from '../../lib/accountXp';
-import { features } from '../../lib/features';
 
 export interface ShellLink {
   to: string;
@@ -58,18 +56,15 @@ export function useAccountSummary() {
   const regularAccount = !!user && !user.is_anonymous;
   const accountXp = useAccountXp();
 
-  const local = levelInfo(store.profile.xp);
-  const localRank = rankFor(local.level);
+  const { profile } = useProgressProfile();
   const account = regularAccount && accountXp.status === 'ready' && accountXp.totalXp !== null ? accountProgress(accountXp.totalXp) : null;
 
-  const progress = features.accountXp
-    ? account && { level: account.level, rankName: account.rank.name, rankColor: account.rank.color, pct: account.pct }
-    : { level: local.level, rankName: localRank.name, rankColor: localRank.color, pct: local.pct };
-  const xpLabel = features.accountXp ? accountXpLabel(accountXp, regularAccount) : `Lv. ${local.level} · ${localRank.name}`;
+  const progress = account && { level: account.level, rankName: account.rank.name, rankColor: account.rank.color, pct: account.pct };
+  const xpLabel = accountXpLabel(accountXp, regularAccount);
 
   return {
     name: store.profile.name,
-    dayStreak: store.profile.dayStreak,
+    dayStreak: profile.dayStreak,
     signedIn: !!user,
     regularAccount,
     progress,

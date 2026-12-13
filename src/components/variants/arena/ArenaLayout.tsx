@@ -4,6 +4,7 @@ import { Logo } from '../../Layout';
 import { Progress } from '../../ui';
 import { DuelNotificationPopup } from '../../DuelNotifications';
 import { useStore } from '../../../store/StoreContext';
+import { useProgressProfile } from '../../../context/AccountXpContext';
 import { utcDayKey } from '../../../lib/storage';
 import { GameConfig } from '../../../lib/game';
 import { shellLink, ShellState, useShellState } from '../shell';
@@ -51,11 +52,12 @@ function LevelBadge({ shell }: { shell: ShellState }) {
 
 export default function ArenaLayout() {
   const shell = useShellState();
-  const { store, settings } = useStore();
+  const { settings } = useStore();
   const { pathname } = useLocation();
   const inGame = pathname === '/game';
   const today = utcDayKey();
-  const dailyDone = store.profile.history.some((run) => run.mode === 'daily' && run.daily === today);
+  const { profile } = useProgressProfile();
+  const dailyDone = profile.history.some((run) => run.mode === 'daily' && run.daily === today);
   const dailyConfig: GameConfig = { mode: 'daily', difficulty: settings.difficulty, includeTerritories: settings.includeTerritories, daily: today };
 
   return (

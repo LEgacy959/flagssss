@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { createServer, ViteDevServer } from 'vite';
 
@@ -53,11 +53,10 @@ describe('UI variants', () => {
   });
 
   async function renderApp(options: { enabled?: boolean; path?: string }) {
-    const [{ default: App }, { StoreProvider }, { AuthProvider }, { CloudSyncProvider }, { AccountXpProvider }, { UiVariantProvider }, router] = await Promise.all([
+    const [{ default: App }, { StoreProvider }, { AuthProvider }, { AccountXpProvider }, { UiVariantProvider }, router] = await Promise.all([
       vite.ssrLoadModule('/src/App.tsx'),
       vite.ssrLoadModule('/src/store/StoreContext.tsx'),
       vite.ssrLoadModule('/src/context/AuthContext.tsx'),
-      vite.ssrLoadModule('/src/context/CloudSyncContext.tsx'),
       vite.ssrLoadModule('/src/context/AccountXpContext.tsx'),
       vite.ssrLoadModule('/src/context/UiVariantContext.tsx'),
       vite.ssrLoadModule('react-router-dom'),
@@ -70,7 +69,7 @@ describe('UI variants', () => {
           { initialEntries: [options.path ?? '/'], future: { v7_startTransition: true, v7_relativeSplatPath: true } },
           createElement(StoreProvider, null,
             createElement(AuthProvider, null,
-              createElement(CloudSyncProvider, null,
+              createElement(Fragment, null,
                 createElement(AccountXpProvider, null,
                   createElement(UiVariantProvider, options.enabled === undefined ? null : { enabled: options.enabled }, createElement(App))))))),
       );

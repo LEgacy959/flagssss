@@ -6,16 +6,18 @@ import { CONTINENTS, Continent } from '../data/countries';
 import { DIFFICULTIES, GameConfig, MODES, ModeId, shuffle } from '../lib/game';
 import { Difficulty, utcDayKey } from '../lib/storage';
 import { useStore } from '../store/StoreContext';
+import { useProgressProfile } from '../context/AccountXpContext';
 
 export default function Play() {
   const navigate = useNavigate();
-  const { store, settings, updateSettings } = useStore();
+  const { settings, updateSettings } = useStore();
+  const { profile } = useProgressProfile();
   const [difficulty, setDifficulty] = useState<Difficulty>(settings.difficulty);
   const [territories, setTerritories] = useState(settings.includeTerritories);
 
   const today = utcDayKey();
-  const mistakes = store.profile.mistakes;
-  const dailyBest = store.profile.history
+  const mistakes = profile.mistakes;
+  const dailyBest = profile.history
     .filter((r) => r.daily === today)
     .reduce((best, run) => Math.max(best, run.score), 0);
 

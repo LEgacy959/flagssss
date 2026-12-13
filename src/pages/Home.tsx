@@ -23,7 +23,7 @@ import { utcDayKey } from '../lib/storage';
 import { nextHeroFlags } from '../lib/heroFlags';
 import { features } from '../lib/features';
 import { useAuth } from '../context/AuthContext';
-import { useAccountXp } from '../context/AccountXpContext';
+import { useAccountXp, useProgressProfile } from '../context/AccountXpContext';
 import { accountProgress, accountXpLabel } from '../lib/accountXp';
 import { useStore } from '../store/StoreContext';
 import { FlagThumb } from '../components/FlagImage';
@@ -45,12 +45,12 @@ function formatDate(value: string) {
 export default function Home() {
   // A new set of three different flags on every visit of the home page (mount) and on every reload.
   const [heroFlags] = useState(nextHeroFlags);
-  const { store, settings } = useStore();
+  const { settings } = useStore();
   const { user } = useAuth();
   const accountXp = useAccountXp();
   const regularAccount = !!user && !user.is_anonymous;
   const accountXpProgress = regularAccount && accountXp.status === 'ready' && accountXp.totalXp !== null ? accountProgress(accountXp.totalXp) : null;
-  const { profile } = store;
+  const { profile } = useProgressProfile();
   const level = levelInfo(profile.xp);
   const rank = rankFor(level.level);
   const accuracy = profile.totals.questions ? profile.totals.correct / profile.totals.questions : 0;
