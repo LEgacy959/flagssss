@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Home, LucideIcon, Play, Settings, Trophy, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Home, LucideIcon, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
 import { useStore } from '../../store/StoreContext';
 import { useAuth } from '../../context/AuthContext';
 import { useAccountXp } from '../../context/AccountXpContext';
@@ -23,6 +23,7 @@ export const SHELL_LINKS: ShellLink[] = [
   { to: '/stats', label: 'Statistik', short: 'Statistik', icon: BarChart3 },
   { to: '/ranking', label: 'Bestenliste', short: 'Liste', icon: Trophy },
   { to: '/friends', label: 'Freunde', short: 'Freunde', icon: Users },
+  { to: '/duels', label: 'Duelle', short: 'Duelle', icon: Swords },
   { to: '/settings', label: 'Einstellungen', short: 'Mehr', icon: Settings },
 ];
 

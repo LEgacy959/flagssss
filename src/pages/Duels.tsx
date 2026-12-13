@@ -13,14 +13,15 @@ import type { DuelAction, DuelRegion, DuelState } from '../services/duelService'
 import { listFriends } from '../services/friendsService';
 import type { FriendProfile } from '../services/friendsService';
 
-const TABS: { id: DuelTab; label: string; short: string; icon: typeof Zap }[] = [
-  { id: 'active', label: 'Aktive Duelle', short: 'Aktiv', icon: Zap },
+type ListTab = Exclude<DuelTab, 'active'>;
+
+// A running duel is the one being played right now; it is shown as a resume banner, not as a tab.
+const TABS: { id: ListTab; label: string; short: string; icon: typeof Mail }[] = [
   { id: 'invites', label: 'Einladungen', short: 'Einladungen', icon: Mail },
   { id: 'done', label: 'Abgeschlossen', short: 'Beendet', icon: CheckCircle2 },
 ];
 
-const EMPTY: Record<DuelTab, { title: string; text: string }> = {
-  active: { title: 'Keine aktiven Duelle', text: 'Starte ein neues Duell oder nimm eine Einladung an.' },
+const EMPTY: Record<ListTab, { title: string; text: string }> = {
   invites: { title: 'Keine offenen Einladungen', text: 'Hier erscheinen Einladungen, die du erhalten oder verschickt hast.' },
   done: { title: 'Noch keine abgeschlossenen Duelle', text: 'Beendete Duelle der letzten 24 Stunden werden hier angezeigt.' },
 };
@@ -56,7 +57,7 @@ function DuelContent({ userId }: { userId: string }) {
   const generation = useRef(0);
   const lifetime = useRef<AbortController | null>(null);
   const [suppressedQuestion, setSuppressedQuestion] = useState<string | null>(null);
-  const [tab, setTab] = useState<DuelTab>('active');
+  const [tab, setTab] = useState<ListTab>('invites');
   const [formOpen, setFormOpen] = useState(search.has('friend'));
   const friendSelect = useRef<HTMLSelectElement>(null);
   const tabChosen = useRef(false);
@@ -199,13 +200,13 @@ function DuelContent({ userId }: { userId: string }) {
     return result;
   }, [duels]);
   const visible = duels.filter((item) => duelTab(item) === tab);
+  const playing = duels.filter((item) => duelTab(item) === 'active');
 
   useEffect(() => {
     // Open the most relevant tab once after the first load; afterwards the player decides.
     if (loading || duelId || tabChosen.current) return;
     tabChosen.current = true;
-    if (!counts.active && counts.invites) setTab('invites');
-    else if (!counts.active && !counts.invites && counts.done) setTab('done');
+    if (!counts.invites && counts.done) setTab('done');
   }, [loading, duelId, counts]);
 
   const suggestions = showSuggestions && questionKey !== suppressedQuestion ? suggest(guess, 'de').filter((item) => !item.territory) : [];
@@ -215,7 +216,7 @@ function DuelContent({ userId }: { userId: string }) {
       {duelId && (
         <>
           <header className="space-y-2">
-            <Link to="/duels" className="text-sm text-sky-200 hover:text-white">← Alle Duelle</Link>
+            <Link to="/duels" className="text-sm text-duelalt-200 hover:text-white">← Alle Duelle</Link>
             <h1 className="h-title">Freundesduelle</h1>
           </header>
           {error && <p role="alert" className="card border-rose-300/15 text-sm text-rose-200">{error}</p>}
@@ -224,16 +225,16 @@ function DuelContent({ userId }: { userId: string }) {
       )}
       {!duelId && (
         <>
-          <header className="relative isolate overflow-hidden rounded-3xl border border-white/[0.06] bg-ink-950/40 px-5 py-7 sm:px-8 sm:py-9">
-            <div aria-hidden="true" className="absolute -right-24 -top-40 -z-10 h-96 w-96 rounded-full border border-violet-300/20 bg-[radial-gradient(circle_at_40%_30%,rgba(139,92,246,0.35),rgba(30,27,75,0.6)_45%,transparent_70%)] shadow-[0_0_80px_10px_rgba(99,102,241,0.25)] sm:-right-10" />
-            <div aria-hidden="true" className="absolute -right-24 -top-40 -z-10 h-96 w-96 rounded-full bg-[repeating-linear-gradient(90deg,transparent_0_22px,rgba(165,180,252,0.07)_22px_23px)] sm:-right-10" />
+          <header className="duel-hero relative isolate overflow-hidden rounded-3xl border border-white/[0.06] bg-ink-950/40 px-5 py-7 sm:px-8 sm:py-9">
+            <div aria-hidden="true" className="duel-hero-globe absolute -right-24 -top-40 -z-10 h-96 w-96 rounded-full border border-duel-300/20 bg-[radial-gradient(circle_at_40%_30%,rgb(var(--duel-glow)_/_0.35),rgb(var(--ink-900)_/_0.6)_45%,transparent_70%)] shadow-[0_0_80px_10px_rgb(var(--duel-glow)_/_0.25)] sm:-right-10" />
+            <div aria-hidden="true" className="absolute -right-24 -top-40 -z-10 h-96 w-96 rounded-full bg-[repeating-linear-gradient(90deg,transparent_0_22px,rgb(var(--duel-glow)_/_0.07)_22px_23px)] sm:-right-10" />
             <div className="flex items-start gap-4">
-              <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-400/30 to-indigo-500/10 text-violet-100 shadow-[0_0_30px_-8px_rgba(139,92,246,0.9)] sm:h-16 sm:w-16">
+              <span aria-hidden="true" className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-duel-400/30 to-duelend/10 text-duel-100 shadow-[0_0_30px_-8px_rgb(var(--duel-glow)_/_0.9)] sm:h-16 sm:w-16">
                 <Swords size={30} />
               </span>
               <div className="min-w-0">
-                <Link to="/friends" className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-200/80 hover:text-white">← Freunde</Link>
-                <h1 className="font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">Freundesduelle</h1>
+                <Link to="/friends" className="text-xs font-semibold uppercase tracking-[0.16em] text-duel-200/80 hover:text-white">← Freunde</Link>
+                <h1 className="duel-title font-display text-3xl font-bold tracking-tight text-white sm:text-5xl">Freundesduelle</h1>
                 <p className="mt-2 max-w-xl text-sm text-slate-300 sm:text-base">Tritt gegen deine Freunde an und zeig, wer die meisten Flaggen kennt!</p>
               </div>
             </div>
@@ -242,7 +243,7 @@ function DuelContent({ userId }: { userId: string }) {
           {error && <p role="alert" className="card border-rose-300/15 text-sm text-rose-200">{error}</p>}
 
           <section aria-label="Duellbilanz" className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto] lg:items-stretch">
-            <StatCard icon={<Trophy size={22} />} value={stats.played} label="Duelle gespielt" accent="bg-violet-500/20 text-violet-200" />
+            <StatCard icon={<Trophy size={22} />} value={stats.played} label="Duelle gespielt" accent="bg-duel-500/20 text-duel-200" />
             <StatCard icon={<Trophy size={22} />} value={stats.wins} label="Siege" accent="bg-emerald-500/15 text-emerald-300" />
             <StatCard icon={<Trophy size={22} />} value={stats.losses} label="Niederlagen" accent="bg-rose-500/15 text-rose-300" />
             <button
@@ -250,7 +251,7 @@ function DuelContent({ userId }: { userId: string }) {
               aria-expanded={formOpen}
               aria-controls="new-duel"
               onClick={() => openForm()}
-              className="inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-violet-300/40 bg-gradient-to-r from-violet-600 to-indigo-500 px-6 font-display text-lg font-bold text-white shadow-[0_0_32px_-8px_rgba(139,92,246,0.9)] transition hover:from-violet-500 hover:to-indigo-400 col-span-3 lg:col-span-1"
+              className="duel-cta inline-flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-duel-300/40 bg-gradient-to-r from-duel-600 to-duelend px-6 font-display text-lg font-bold text-white shadow-[0_0_32px_-8px_rgb(var(--duel-glow)_/_0.9)] transition hover:from-duel-500 hover:to-duelend/85 col-span-3 lg:col-span-1"
             >
               <Plus size={22} /> Neues Duell starten
             </button>
@@ -258,13 +259,13 @@ function DuelContent({ userId }: { userId: string }) {
           <p className="-mt-3 text-xs text-slate-500">Bilanz aus deinen laufenden Duellen und denen der letzten 24 Stunden.</p>
 
           {formOpen && (
-            <form id="new-duel" onSubmit={challenge} className="space-y-4 rounded-2xl border border-violet-300/25 bg-ink-900/80 p-5 shadow-[0_0_40px_-16px_rgba(139,92,246,0.8)]">
+            <form id="new-duel" onSubmit={challenge} className="duel-surface space-y-4 rounded-2xl border border-duel-300/25 bg-ink-900/80 p-5 shadow-[0_0_40px_-16px_rgb(var(--duel-glow)_/_0.8)]">
               <div className="flex items-center justify-between gap-3">
                 <h2 className="font-display text-lg font-semibold text-white">Freund herausfordern</h2>
                 <button type="button" className="grid h-10 w-10 place-items-center rounded-xl text-slate-400 hover:bg-white/5 hover:text-white" aria-label="Neues Duell schließen" onClick={() => setFormOpen(false)}><X size={18} /></button>
               </div>
               {!loading && friends.length === 0 ? (
-                <p className="text-sm text-slate-300">Du hast noch keine Freunde für ein Duell. <Link to="/friends" className="font-semibold text-violet-200 underline-offset-2 hover:underline">Freunde hinzufügen</Link></p>
+                <p className="text-sm text-slate-300">Du hast noch keine Freunde für ein Duell. <Link to="/friends" className="font-semibold text-duel-200 underline-offset-2 hover:underline">Freunde hinzufügen</Link></p>
               ) : (
                 <>
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -285,7 +286,7 @@ function DuelContent({ userId }: { userId: string }) {
                       </select>
                     </label>
                   </div>
-                  <button type="submit" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-5 font-semibold text-white transition hover:from-violet-500 hover:to-indigo-400 disabled:opacity-50 sm:w-auto" disabled={busy || !friends.some((friend) => friend.user_id === target)}>
+                  <button type="submit" className="duel-cta inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-duel-600 to-duelend px-5 font-semibold text-white transition hover:from-duel-500 hover:to-duelend/85 disabled:opacity-50 sm:w-auto" disabled={busy || !friends.some((friend) => friend.user_id === target)}>
                     <Swords size={17} /> Herausfordern
                   </button>
                 </>
@@ -293,8 +294,28 @@ function DuelContent({ userId }: { userId: string }) {
             </form>
           )}
 
+          {playing.length > 0 && (
+            <section aria-labelledby="duel-playing-title" className="space-y-3">
+              <h2 id="duel-playing-title" className="duel-title flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.16em] text-duel-200">
+                <Zap size={16} aria-hidden="true" /> Dein laufendes Duell
+              </h2>
+              {playing.map((item) => (
+                <DuelCard
+                  key={item.id}
+                  duel={item}
+                  friend={friends.find((friend) => friend.user_id === item.opponent_id)}
+                  now={now}
+                  busy={busy}
+                  onAccept={() => act(item.id, 'accept', true)}
+                  onDecline={() => act(item.id, 'decline')}
+                  onCancel={() => act(item.id, 'cancel')}
+                />
+              ))}
+            </section>
+          )}
+
           <section aria-label="Deine Duelle" className="space-y-4">
-            <div role="tablist" aria-label="Duelle filtern" className="flex gap-1 border-b border-violet-300/15">
+            <div role="tablist" aria-label="Duelle filtern" className="flex gap-1 border-b border-duel-300/15">
               {TABS.map((item) => {
                 const selected = tab === item.id;
                 return (
@@ -315,13 +336,13 @@ function DuelContent({ userId }: { userId: string }) {
                       setTab(next.id);
                       document.getElementById(`duel-tab-${next.id}`)?.focus();
                     }}
-                    className={`-mb-px flex min-h-11 min-w-0 flex-1 items-center whitespace-nowrap justify-center gap-1.5 rounded-t-xl border-b-2 px-1.5 py-3 text-xs font-semibold transition sm:flex-none sm:gap-2 sm:px-4 sm:text-base ${
-                      selected ? 'border-violet-400 bg-violet-500/15 text-white' : 'border-transparent text-slate-400 hover:bg-white/[0.03] hover:text-slate-100'
+                    className={`duel-tab -mb-px flex min-h-11 min-w-0 flex-1 items-center whitespace-nowrap justify-center gap-1.5 rounded-t-xl border-b-2 px-1.5 py-3 text-xs font-semibold transition sm:flex-none sm:gap-2 sm:px-4 sm:text-base ${
+                      selected ? 'border-duel-400 bg-duel-500/15 text-white' : 'border-transparent text-slate-400 hover:bg-white/[0.03] hover:text-slate-100'
                     }`}
                   >
                     <item.icon size={17} aria-hidden="true" className="hidden shrink-0 sm:block" />
                     <span className="sm:hidden">{item.short}</span><span className="hidden sm:inline">{item.label}</span>
-                    <span className={`grid min-w-6 place-items-center rounded-full px-1.5 text-xs ${selected ? 'bg-violet-400/30 text-white' : 'bg-white/10 text-slate-300'}`}>{counts[item.id]}</span>
+                    <span className={`grid min-w-6 place-items-center rounded-full px-1.5 text-xs ${selected ? 'bg-duel-400/30 text-white' : 'bg-white/10 text-slate-300'}`}>{counts[item.id]}</span>
                   </button>
                 );
               })}
@@ -356,12 +377,12 @@ function DuelContent({ userId }: { userId: string }) {
 
           <section aria-label="Weitere Aktionen" className="grid gap-4 md:grid-cols-2">
             <ActionCard icon={<Users size={30} />} title="Freund einladen" text="Füge Freunde hinzu und fordere sie direkt zu einem Duell heraus." tone="violet">
-              <Link to="/friends" aria-label="Freund einladen" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-violet-300/50 text-violet-100 transition after:absolute after:inset-0 group-hover:bg-violet-500/30">
+              <Link to="/friends" aria-label="Freund einladen" className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-duel-300/50 text-duel-100 transition after:absolute after:inset-0 group-hover:bg-duel-500/30">
                 <ArrowRight size={20} />
               </Link>
             </ActionCard>
             <ActionCard icon={<Dices size={30} />} title="Zufallsduell" text={friends.length ? 'Wähle einen zufälligen Freund für ein schnelles Duell.' : 'Sobald du Freunde hast, wählen wir einen zufällig aus.'} tone="blue">
-              <button type="button" aria-label="Zufallsduell vorbereiten" disabled={loading || friends.length === 0} onClick={randomDuel} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-sky-300/50 text-sky-100 transition after:absolute after:inset-0 group-hover:bg-sky-500/30 disabled:opacity-40">
+              <button type="button" aria-label="Zufallsduell vorbereiten" disabled={loading || friends.length === 0} onClick={randomDuel} className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-duelalt-300/50 text-duelalt-100 transition after:absolute after:inset-0 group-hover:bg-duelalt-500/30 disabled:opacity-40">
                 <ArrowRight size={20} />
               </button>
             </ActionCard>

@@ -17,7 +17,7 @@ function memoryStorage() {
   };
 }
 
-const NAV_TARGETS = ['/', '/play', '/learn', '/stats', '/ranking', '/friends', '/settings', '/auth'];
+const NAV_TARGETS = ['/', '/play', '/learn', '/stats', '/ranking', '/friends', '/duels', '/settings', '/auth'];
 
 describe('UI variants', () => {
   let vite: ViteDevServer;

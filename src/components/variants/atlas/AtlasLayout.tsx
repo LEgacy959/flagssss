@@ -10,9 +10,9 @@ import { pageTitle, ShellLink, shellLink, ShellState, useShellState } from '../s
 const GROUPS: { title: string; links: string[] }[] = [
   { title: 'Spielen', links: ['/', '/play', '/learn'] },
   { title: 'Fortschritt', links: ['/stats', '/ranking'] },
-  { title: 'Gemeinschaft', links: ['/friends'] },
+  { title: 'Gemeinschaft', links: ['/friends', '/duels'] },
 ];
-const TABS = ['/', '/play', '/ranking', '/friends'];
+const TABS = ['/', '/play', '/duels', '/ranking', '/friends'];
 const MORE = ['/learn', '/stats', '/settings'];
 
 function initials(name: string) {
@@ -20,7 +20,7 @@ function initials(name: string) {
 }
 
 function PendingDot({ shell, link }: { shell: ShellState; link: ShellLink }) {
-  if (link.to !== '/friends' || !shell.notifications.hasPending) return null;
+  if (link.to !== '/duels' || !shell.notifications.hasPending) return null;
   return <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" aria-label="Offene Duelleinladung" />;
 }
 
@@ -179,16 +179,16 @@ export default function AtlasLayout() {
       <DuelNotificationPopup notifications={shell.notifications} />
 
       {!inGame && (
-        <nav aria-label="Mobile Navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/[0.07] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        <nav aria-label="Mobile Navigation" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-white/[0.07] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
           {TABS.map((to) => {
             const link = shellLink(to);
-            const pending = to === '/friends' && shell.notifications.hasPending;
+            const pending = to === '/duels' && shell.notifications.hasPending;
             return (
               <NavLink
                 key={to}
                 to={to}
                 end={link.end}
-                aria-label={pending ? 'Freunde – offene Duelleinladung' : link.label}
+                aria-label={pending ? 'Duelle – offene Duelleinladung' : link.label}
                 className={({ isActive }) =>
                   `relative flex min-h-14 flex-col items-center justify-center gap-1 text-[11px] transition ${isActive ? 'text-teal-200' : 'text-slate-500 hover:text-slate-300'}`
                 }

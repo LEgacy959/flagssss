@@ -83,7 +83,7 @@ it('shows, dismisses and handles incoming duels across navigation and realtime u
     await act(async () => { renderer = create(mount()); await wait(); });
     assert.match(JSON.stringify(renderer!.toJSON()), /Alice.*1v1-Duell/);
     assert.equal(renderer!.root.findAllByProps({ 'aria-label': 'Offene Duelleinladung' }).length, 1);
-    assert.equal(renderer!.root.findAllByType('a').filter((link) => link.props['aria-label'] === 'Freunde – offene Duelleinladung').length, 1);
+    assert.equal(renderer!.root.findAllByType('a').filter((link) => link.props['aria-label'] === 'Duelle – offene Duelleinladung').length, 1);
     await act(async () => { renderer!.root.findByProps({ 'aria-label': 'Einladung schließen' }).props.onClick(); });
     assert.match(JSON.stringify(renderer!.toJSON()), /Bob.*1v1-Duell/);
     await act(async () => { notify!(); notify!(); await wait(); });

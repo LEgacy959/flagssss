@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { BarChart3, BookOpen, Cloud, Home, LogIn, Play, Settings, Trophy, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Cloud, Home, LogIn, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
 import { levelInfo, rankFor } from '../lib/progress';
 import { Progress } from './ui';
@@ -17,6 +17,7 @@ const links = [
   { to: '/stats', label: 'Statistik', icon: BarChart3 },
   { to: '/ranking', label: 'Bestenliste', icon: Trophy },
   { to: '/friends', label: 'Freunde', icon: Users },
+  { to: '/duels', label: 'Duelle', icon: Swords },
   { to: '/settings', label: 'Einstellungen', icon: Settings },
 ];
 
@@ -51,13 +52,13 @@ export function Layout() {
                 to={l.to}
                 end={l.end}
                 className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition ${
+                  `flex items-center gap-1.5 rounded-lg border px-2 py-2 text-sm font-medium transition 2xl:gap-2 2xl:px-3 ${
                     isActive ? 'border-white/[0.08] bg-white/[0.07] text-white' : 'border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-slate-100'
                   }`
                 }
               >
                 <l.icon size={16} /> {l.label}
-                {l.to === '/friends' && notifications.hasPending && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Offene Duelleinladung" />}
+                {l.to === '/duels' && notifications.hasPending && <span className="h-2 w-2 rounded-full bg-red-500" aria-label="Offene Duelleinladung" />}
               </NavLink>
             ))}
           </nav>
@@ -97,13 +98,13 @@ export function Layout() {
         Flagmania · Know the world. Guess the flag. · Flaggen von flagcdn.com
       </footer>
 
-      <nav aria-label="Mobile Navigation" className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] xl:hidden">
+      <nav aria-label="Mobile Navigation" className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-8 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] xl:hidden">
         {links.map((l) => (
           <NavLink
             key={l.to}
             to={l.to}
             end={l.end}
-            aria-label={l.to === '/friends' && notifications.hasPending ? 'Freunde – offene Duelleinladung' : l.label}
+            aria-label={l.to === '/duels' && notifications.hasPending ? 'Duelle – offene Duelleinladung' : l.label}
             className={({ isActive }) =>
               `flex min-w-0 min-h-14 flex-col items-center justify-center gap-1 py-2 text-[10px] transition ${
                 isActive ? 'bg-white/[0.055] text-sky-200' : 'text-slate-500 hover:text-slate-300'
@@ -112,7 +113,7 @@ export function Layout() {
           >
             <span className="relative">
               <l.icon size={20} />
-              {l.to === '/friends' && notifications.hasPending && <span aria-hidden="true" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />}
+              {l.to === '/duels' && notifications.hasPending && <span aria-hidden="true" className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500" />}
             </span>
             <span className="max-w-full truncate">{l.label === 'Bestenliste' ? 'Liste' : l.label === 'Einstellungen' ? 'Mehr' : l.label}</span>
           </NavLink>

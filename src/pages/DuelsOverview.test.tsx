@@ -75,15 +75,19 @@ it('shows the duel overview from real duel data and runs invitation actions with
     assert.match(text(), /Duelle gespielt/);
     const stats = renderer!.root.findByProps({ 'aria-label': 'Duellbilanz' });
     assert.deepEqual(stats.findAll((node) => node.type === 'span' && String(node.props.className ?? '').includes('text-3xl')).map((node) => node.children.join('')), ['1', '1', '0']);
+    // The running duel is the one being played: a resume banner, not a tab.
     const tabs = renderer!.root.findAllByProps({ role: 'tab' });
-    assert.deepEqual(tabs.map((tab) => tab.props['aria-selected']), [true, false, false]);
-    assert.ok(text().includes('Weiterspielen'));
-    assert.ok(renderer!.root.findByProps({ 'aria-label': 'Du 4, Alice 3' }));
-
-    await act(async () => { tabs[2].props.onClick(); });
-    assert.match(text(), /Gewonnen/);
+    assert.equal(tabs.length, 2, 'only invitations and finished duels are tabs');
+    assert.equal(text().includes('Aktive Duelle'), false);
+    assert.deepEqual(tabs.map((tab) => tab.props['aria-selected']), [true, false]);
+    const playing = renderer!.root.findByProps({ 'aria-labelledby': 'duel-playing-title' });
+    assert.ok(playing.findByProps({ 'aria-label': 'Du 4, Alice 3' }));
+    assert.ok(JSON.stringify(playing.findAllByType('a').map((link) => link.props.href)).includes('/duels/running-1'));
 
     await act(async () => { tabs[1].props.onClick(); });
+    assert.match(text(), /Gewonnen/);
+
+    await act(async () => { tabs[0].props.onClick(); });
     assert.match(text(), /Einladung erhalten/);
     const accept = buttonWith('Annehmen')[0];
     assert.ok(accept, 'a received invitation can be accepted from the overview');
@@ -147,7 +151,7 @@ it('opens the challenge form for a new duel and for a random friend', async () =
     await settle();
     await settle();
 
-    assert.match(JSON.stringify(renderer!.toJSON()), /Keine aktiven Duelle/);
+    assert.match(JSON.stringify(renderer!.toJSON()), /Keine offenen Einladungen/);
     assert.equal(renderer!.root.findAllByProps({ id: 'new-duel' }).length, 0);
     const random = renderer!.root.findByProps({ 'aria-label': 'Zufallsduell vorbereiten' });
     assert.equal(random.props.disabled, false);

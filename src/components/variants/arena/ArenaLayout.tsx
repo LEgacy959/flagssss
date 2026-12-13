@@ -10,19 +10,19 @@ import { shellLink, ShellState, useShellState } from '../shell';
 
 /** Variant 3 "Arena": game HUD on top, floating dock at the bottom, play button in the centre. */
 const DOCK_LEFT = ['/', '/learn', '/stats'];
-const DOCK_RIGHT = ['/ranking', '/friends', '/settings'];
+const DOCK_RIGHT = ['/ranking', '/friends', '/duels', '/settings'];
 
 function DockItem({ to, shell }: { to: string; shell: ShellState }) {
   const link = shellLink(to);
-  const pending = to === '/friends' && shell.notifications.hasPending;
+  const pending = to === '/duels' && shell.notifications.hasPending;
   return (
     <NavLink
       to={to}
       end={link.end}
       title={link.label}
-      aria-label={pending ? 'Freunde – offene Duelleinladung' : link.label}
+      aria-label={pending ? 'Duelle – offene Duelleinladung' : link.label}
       className={({ isActive }) =>
-        `relative flex h-12 min-w-10 flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 text-[10px] font-bold uppercase tracking-wide transition sm:min-w-16 sm:px-2 ${
+        `relative flex h-12 min-w-9 flex-col items-center justify-center gap-0.5 rounded-2xl px-1.5 text-[10px] font-bold uppercase tracking-wide transition sm:min-w-16 sm:px-2 ${
           isActive ? 'bg-white/[0.12] text-amber-200' : 'text-slate-400 hover:bg-white/[0.06] hover:text-white'
         }`
       }
