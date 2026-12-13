@@ -845,11 +845,8 @@ function RoundXp({ xp, online, hint, onRetry }: { xp: XpStatus; online: boolean;
       <div className="font-display text-lg font-semibold text-indigo-100">+{xp.gained.toLocaleString('de-DE')} Konto-XP</div>
       {level ? (
         <div className="mt-2 space-y-1.5 text-left">
-          <div className="flex justify-between text-xs text-slate-400">
-            <span>
-              Level {level.level} · <span style={{ color: level.rank.color }}>{level.rank.name}</span>
-            </span>
-            <span>Konto: {level.totalXp.toLocaleString('de-DE')} XP</span>
+          <div className="text-xs text-slate-400">
+            Level {level.level} · <span style={{ color: level.rank.color }}>{level.rank.name}</span>
           </div>
           <Progress value={level.pct} />
           <div className="text-xs text-slate-500">
