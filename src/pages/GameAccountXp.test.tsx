@@ -157,7 +157,7 @@ it('awards account XP only for complete server-verified World hard rounds of sig
         await waitFor(() => /Level 3/.test(text()), 'account XP shown');
         const done = text();
         assert.match(done, /\+442 Konto-XP/);
-        assert.match(done, /Konto: 542 XP/);
+        assert.doesNotMatch(done, /Konto: |542/, 'no numeric account total');
         assert.match(done, /Level 3 · Bronze/);
         // 542 total: 100 (level 1) + 283 (level 2) reached, 159 of 520 in level 3.
         assert.match(done, /Noch 361 XP bis Level 4/);

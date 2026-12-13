@@ -171,7 +171,7 @@ export default function Home() {
                   <Progress value={accountXpProgress.pct} className="mt-2" />
                 </>
               }
-              sub={`${accountXpProgress.totalXp.toLocaleString('de-DE')} Konto-XP · noch ${accountXpProgress.remaining.toLocaleString('de-DE')} XP bis Level ${accountXpProgress.level + 1}`}
+              sub={`Noch ${accountXpProgress.remaining.toLocaleString('de-DE')} XP bis Level ${accountXpProgress.level + 1}`}
             />
           ) : (
             <StatTile icon={<Award size={22} />} label="XP & Level" value="Nicht verfügbar" sub={regularAccount ? accountXpLabel(accountXp, true) : 'Für Konto-XP anmelden'} />

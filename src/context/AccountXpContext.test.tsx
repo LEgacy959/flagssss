@@ -99,21 +99,22 @@ it('shows only the current regular account XP, level, progress and rank, never f
     await settle();
 
     // Account A: 100 XP = level 2, 0 of 283 XP into level 2, rank Bronze.
-    assert.match(text(), /Level 2 · Bronze · 100 Konto-XP/);
-    assert.match(text(), /100 Konto-XP · noch 283 XP bis Level 3/);
+    assert.match(text(), /Level 2 · Bronze/);
+    assert.match(text(), /Noch 283 XP bis Level 3/);
+    assert.doesNotMatch(text(), /\d Konto-XP|100 XP/, 'no numeric account total');
     assert.doesNotMatch(text(), /5\.000|5000|Altlast/);
     assert.ok(lookups.every((lookup) => lookup.body === null || Object.keys(lookup.body as object).length === 0), 'no local data is sent');
 
     // Switch to B while B's total is still loading: A's XP must disappear immediately.
     hold.add('token-b');
     await switchTo(sessionB);
-    assert.doesNotMatch(text(), /100 Konto-XP/);
+    assert.doesNotMatch(text(), /Level 2 ·|Noch 283 XP/);
     assert.match(text(), /Konto-XP werden geladen …/);
     await act(async () => { held.get('token-b')!(Response.json(totals['token-b'])); });
     hold.delete('token-b');
     await settle();
-    assert.match(text(), /Level 1 · Bronze · 7 Konto-XP/);
-    assert.match(text(), /noch 93 XP bis Level 2/);
+    assert.match(text(), /Level 1 · Bronze/);
+    assert.match(text(), /Noch 93 XP bis Level 2/);
 
     // A slow response for A that arrives after switching back to B is ignored.
     hold.add('token-a');
@@ -123,8 +124,8 @@ it('shows only the current regular account XP, level, progress and rank, never f
     await act(async () => { held.get('token-a')!(Response.json(999)); });
     hold.delete('token-a');
     await settle();
-    assert.match(text(), /7 Konto-XP/);
-    assert.doesNotMatch(text(), /999/);
+    assert.match(text(), /Noch 93 XP bis Level 2/);
+    assert.doesNotMatch(text(), /999|Level [2-9] ·/);
 
     // Logout and anonymous sessions: no account XP, no level, no lookup.
     for (const session of [null, anonymous]) {

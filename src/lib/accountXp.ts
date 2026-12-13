@@ -35,7 +35,7 @@ export function accountXpLabel(state: { status: 'off' | 'loading' | 'ready' | 'e
   if (!regularAccount) return 'Für Konto-XP anmelden';
   if (state.status === 'ready' && state.totalXp !== null) {
     const progress = accountProgress(state.totalXp);
-    return `Level ${progress.level} · ${progress.rank.name} · ${state.totalXp.toLocaleString('de-DE')} Konto-XP`;
+    return `Level ${progress.level} · ${progress.rank.name}`;
   }
   if (state.status === 'loading') return 'Konto-XP werden geladen …';
   return 'Konto-XP nicht verfügbar';

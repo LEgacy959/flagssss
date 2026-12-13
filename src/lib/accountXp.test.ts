@@ -48,7 +48,7 @@ it('derives progress to the next level and the rank from the stored account tota
 
 it('labels account XP from the server state and never for guests', () => {
   assert.equal(accountXpLabel({ status: 'ready', totalXp: 542 }, false), 'Für Konto-XP anmelden');
-  assert.equal(accountXpLabel({ status: 'ready', totalXp: 542 }, true), 'Level 3 · Bronze · 542 Konto-XP');
+  assert.equal(accountXpLabel({ status: 'ready', totalXp: 542 }, true), 'Level 3 · Bronze');
   assert.equal(accountXpLabel({ status: 'loading', totalXp: null }, true), 'Konto-XP werden geladen …');
   assert.equal(accountXpLabel({ status: 'error', totalXp: null }, true), 'Konto-XP nicht verfügbar');
   assert.equal(accountXpLabel({ status: 'off', totalXp: null }, true), 'Konto-XP nicht verfügbar');
