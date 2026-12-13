@@ -6,6 +6,7 @@ import { StoreProvider } from './store/StoreContext';
 import { AuthProvider } from './context/AuthContext';
 import { CloudSyncProvider } from './context/CloudSyncContext';
 import { AccountXpProvider } from './context/AccountXpContext';
+import { UiVariantProvider } from './context/UiVariantContext';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -15,7 +16,9 @@ createRoot(document.getElementById('root')!).render(
         <AuthProvider>
           <CloudSyncProvider>
             <AccountXpProvider>
-              <App />
+              <UiVariantProvider>
+                <App />
+              </UiVariantProvider>
             </AccountXpProvider>
           </CloudSyncProvider>
         </AuthProvider>

@@ -1,6 +1,8 @@
 import { ReactNode, useState } from 'react';
-import { AlertTriangle, Globe2, Save, Trash2, User } from 'lucide-react';
+import { AlertTriangle, Globe2, Palette, Save, Trash2, User } from 'lucide-react';
 import { DIFFICULTIES } from '../lib/game';
+import { UI_VARIANTS } from '../lib/uiVariant';
+import { useUiVariant } from '../context/UiVariantContext';
 import { useStore } from '../store/StoreContext';
 
 function Toggle({ label, desc, checked, onChange }: { label: string; desc?: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -40,6 +42,7 @@ export default function SettingsPage() {
   const [name, setNameDraft] = useState(store.profile.name);
   const [saved, setSaved] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const ui = useUiVariant();
 
   const saveName = () => {
     setName(name);
@@ -96,6 +99,27 @@ export default function SettingsPage() {
           </div>
         </div>
       </Section>
+
+      {ui.enabled && (
+        <Section icon={<Palette size={20} />} title="Design">
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="UI-Variante">
+            {UI_VARIANTS.map((variant) => (
+              <button
+                key={variant.id}
+                type="button"
+                role="radio"
+                aria-checked={ui.variant === variant.id}
+                onClick={() => ui.setVariant(variant.id)}
+                className={`${ui.variant === variant.id ? 'btn btn-primary' : 'btn btn-ghost'} h-auto flex-col items-start gap-0.5 text-left`}
+              >
+                <span>{variant.id} · {variant.name}</span>
+                <span className="text-xs font-normal normal-case tracking-normal opacity-80">{variant.desc}</span>
+              </button>
+            ))}
+          </div>
+          <p className="text-xs text-slate-400">Standard ist Classic. Alle Designs nutzen dieselben Daten und dieselbe Spiellogik; der Wechsel gilt sofort und wird auf diesem Gerät gespeichert.</p>
+        </Section>
+      )}
 
       <Section icon={<Globe2 size={20} />} title="Sprache">
         <div className="flex flex-wrap gap-2">

@@ -3,6 +3,16 @@
 @tailwind utilities;
 
 :root {
+  /* Theme channels (variant 1). UI variants 2 and 3 override them below. */
+  --ink-950: 8 12 20;
+  --ink-900: 13 19 32;
+  --ink-800: 19 27 42;
+  --ink-700: 27 38 55;
+  --ink-600: 40 54 75;
+  --neon-violet: 165 180 252;
+  --neon-blue: 147 180 238;
+  --neon-cyan: 139 211 223;
+  --neon-pink: 229 167 199;
   color-scheme: dark;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -145,4 +155,152 @@ a {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ---------- UI variant 2 "Atlas": calm, editorial dashboard ---------- */
+[data-ui='2'] {
+  --ink-950: 6 15 17;
+  --ink-900: 10 23 26;
+  --ink-800: 14 31 35;
+  --ink-700: 21 43 48;
+  --ink-600: 34 62 68;
+  --neon-violet: 94 234 212;
+  --neon-blue: 125 211 252;
+  --neon-cyan: 167 243 208;
+  --neon-pink: 252 211 77;
+  background: #060f11;
+}
+
+[data-ui='2'] body {
+  background-image: linear-gradient(rgba(94, 234, 212, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(94, 234, 212, 0.03) 1px, transparent 1px),
+    radial-gradient(60rem 40rem at 100% -10%, rgba(45, 212, 191, 0.09), transparent 70%);
+  background-size: 56px 56px, 56px 56px, auto;
+}
+
+[data-ui='2'] ::selection {
+  background: rgba(45, 212, 191, 0.35);
+}
+
+[data-ui='2'] :focus-visible {
+  outline-color: #5eead4;
+}
+
+[data-ui='2'] .glass {
+  @apply border-white/[0.07] bg-ink-900/95 backdrop-blur-none;
+}
+
+[data-ui='2'] .card {
+  @apply rounded-lg border-white/[0.07] bg-ink-900/90 shadow-none backdrop-blur-none;
+}
+
+[data-ui='2'] .card-interactive {
+  @apply hover:translate-y-0 hover:border-teal-300/30 hover:bg-ink-800 hover:shadow-none;
+}
+
+[data-ui='2'] :is(.btn, .btn-primary, .btn-ghost) {
+  @apply rounded-lg;
+}
+
+[data-ui='2'] .btn-primary {
+  @apply border-teal-200/20 bg-teal-300 text-ink-950 shadow-none hover:bg-teal-200;
+}
+
+[data-ui='2'] .btn-ghost {
+  @apply border-white/[0.1] bg-transparent hover:border-teal-300/30 hover:bg-teal-300/[0.06];
+}
+
+[data-ui='2'] .chip {
+  @apply rounded-md border-white/[0.08] bg-white/[0.03];
+}
+
+[data-ui='2'] .h-title,
+[data-ui='2'] :is(h1, h2, h3).font-display {
+  font-family: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+[data-ui='2'] .text-gradient {
+  @apply from-teal-200 to-emerald-200;
+}
+
+[data-ui='2'] .input {
+  @apply rounded-lg focus:border-teal-300/60 focus:ring-teal-300/10;
+}
+
+/* ---------- UI variant 3 "Arena": bold game launcher ---------- */
+[data-ui='3'] {
+  --ink-950: 13 8 24;
+  --ink-900: 21 13 38;
+  --ink-800: 31 19 54;
+  --ink-700: 44 27 74;
+  --ink-600: 64 41 102;
+  --neon-violet: 196 148 255;
+  --neon-blue: 110 168 255;
+  --neon-cyan: 255 200 87;
+  --neon-pink: 255 122 182;
+  background: #0d0818;
+}
+
+[data-ui='3'] body {
+  background-image: radial-gradient(40rem 30rem at 15% -5%, rgba(168, 85, 247, 0.2), transparent 70%),
+    radial-gradient(36rem 28rem at 95% 10%, rgba(244, 114, 182, 0.12), transparent 70%),
+    radial-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: auto, auto, 22px 22px;
+}
+
+[data-ui='3'] ::selection {
+  background: rgba(251, 191, 36, 0.35);
+}
+
+[data-ui='3'] :focus-visible {
+  outline-color: #fcd34d;
+}
+
+[data-ui='3'] .glass {
+  @apply border-white/10 bg-ink-900/85;
+}
+
+[data-ui='3'] .card {
+  @apply rounded-3xl border-2 border-white/[0.08] bg-ink-800/90;
+  box-shadow: 0 6px 0 0 rgb(0 0 0 / 0.35);
+}
+
+[data-ui='3'] .card-interactive {
+  @apply hover:-translate-y-1 hover:border-amber-300/40;
+}
+
+[data-ui='3'] :is(.btn, .btn-primary, .btn-ghost) {
+  @apply rounded-2xl text-sm font-bold uppercase tracking-wide;
+  box-shadow: 0 4px 0 0 rgb(0 0 0 / 0.4);
+}
+
+[data-ui='3'] :is(.btn, .btn-primary, .btn-ghost):active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 0 rgb(0 0 0 / 0.4);
+}
+
+[data-ui='3'] .btn-primary {
+  @apply border-amber-200/40 bg-gradient-to-b from-amber-300 to-orange-400 text-ink-950 hover:from-amber-200 hover:to-orange-300;
+}
+
+[data-ui='3'] .btn-ghost {
+  @apply border-2 border-white/10 bg-white/[0.06] hover:border-white/20 hover:bg-white/10;
+}
+
+[data-ui='3'] .chip {
+  @apply border-white/10 bg-white/[0.07] text-[10px] font-bold uppercase tracking-wider text-slate-200;
+}
+
+[data-ui='3'] .h-title {
+  @apply font-bold uppercase tracking-tight;
+}
+
+[data-ui='3'] .text-gradient {
+  @apply from-amber-200 via-orange-300 to-pink-300;
+}
+
+[data-ui='3'] .input {
+  @apply rounded-2xl border-2 focus:border-amber-300/60 focus:ring-amber-300/10;
 }
