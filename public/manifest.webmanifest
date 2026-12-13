@@ -1,0 +1,14 @@
+{
+  "name": "Flagmania – Know the world. Guess the flag.",
+  "short_name": "Flagmania",
+  "description": "Flagmania – das Flaggenquiz für Weltentdecker. Errate Flaggen aus aller Welt, steig im Level auf und miss dich in der Rangliste.",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07070b",
+  "theme_color": "#07070b",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

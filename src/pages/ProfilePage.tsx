@@ -216,7 +216,7 @@ function ProfileContent() {
       <header className="card flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:p-7">
         <Avatar username={profile.username} avatarKey={profile.avatar_key} avatarPath={profile.avatar_path} size="lg" onLoadError={setFailedAvatarPath} />
         <div className="min-w-0 flex-1">
-          <p className="eyebrow">{ownProfile ? 'Dein FLAGORA-Profil' : 'Spielerprofil'}</p>
+          <p className="eyebrow">{ownProfile ? 'Dein Flagmania-Profil' : 'Spielerprofil'}</p>
           <h1 className="mt-1 truncate font-display text-3xl font-semibold text-white">{profile.username}</h1>
           <p className="mt-2 flex items-center gap-2 text-sm text-slate-400"><CalendarDays size={15} /> Dabei seit {memberSince}</p>
         </div>
