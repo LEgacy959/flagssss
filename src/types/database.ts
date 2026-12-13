@@ -154,6 +154,14 @@ export interface Database {
         Args: { p_scope: string; p_scope_key?: string };
         Returns: { rank: number; best_score: number; total_points: number; games_played: number }[];
       };
+      get_cloud_leaderboard: {
+        Args: { p_scope: string; p_scope_key: string; p_limit: number; p_offset: number };
+        Returns: { rank: number; user_id: string; username: string; avatar_key: string; avatar_path: string | null; best_score: number; total_points: number; games_played: number; accuracy: number; is_me: boolean }[];
+      };
+      get_my_cloud_leaderboard_rank: {
+        Args: { p_scope: string; p_scope_key: string };
+        Returns: { rank: number; best_score: number; total_points: number; games_played: number; accuracy: number }[];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
