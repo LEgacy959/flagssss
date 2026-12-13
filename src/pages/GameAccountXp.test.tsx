@@ -9,7 +9,7 @@ const SESSION = '223e4567-e89b-42d3-a456-426614174000';
 const FLAG = 'data:image/png;base64,iVBORw0KGgo=';
 const question = (index: number) => ({ id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`, flagData: FLAG, continent: 'EU' });
 
-type Scenario = 'account-complete' | 'guest' | 'anonymous' | 'account-quit' | 'account-endless' | 'account-training';
+type Scenario = 'account-complete' | 'guest' | 'anonymous' | 'account-quit' | 'account-endless' | 'account-training' | 'account-run-over' | 'account-time';
 
 /** Progress as get_my_account_progress returns it; the level is computed by the server. */
 const serverProgress = (xp: number, achievements: { id: string; runId: string; unlockedAt: string }[]) => {
@@ -17,7 +17,7 @@ const serverProgress = (xp: number, achievements: { id: string; runId: string; u
   let rest = xp;
   while (rest >= Math.round(100 * level ** 1.5)) { rest -= Math.round(100 * level ** 1.5); level += 1; }
   return {
-    xp, level, levelXp: rest, levelNeed: Math.round(100 * level ** 1.5), games: 0, correct: 0, answers: 0, answerMs: 0,
+    xp, level, levelXp: rest, levelNeed: Math.round(100 * level ** 1.5), xpToday: 0, xpDayLimit: 10000, xpRunLimit: 1500, games: 0, correct: 0, answers: 0, answerMs: 0,
     bestScore: 0, bestCombo: 0, perfectRuns: 0, dailyRuns: 0, dayStreak: 0, bestDayStreak: 0, lastPlayDate: null,
     dailyDoneToday: false, today: '2026-12-13', countries: [], modes: [], achievements,
   };
@@ -88,7 +88,7 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
       await settle();
     };
 
-    for (const scenario of ['account-complete', 'guest', 'anonymous', 'account-quit', 'account-endless', 'account-training'] as Scenario[]) {
+    for (const scenario of ['account-complete', 'guest', 'anonymous', 'account-quit', 'account-endless', 'account-training', 'account-run-over', 'account-time'] as Scenario[]) {
       const store = defaultStore();
       store.settings.sound = false;
       // Old local XP must never be imported, shown or sent.
@@ -103,6 +103,9 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
       let achievements: { id: string; runId: string; unlockedAt: string }[] = [];
       let score = 0;
       const endless = scenario === 'account-endless';
+      const runOver = scenario === 'account-run-over';
+      const timed = scenario === 'account-time';
+      const stream = endless || runOver || timed;
       const requests: { path: string; body: unknown; authorization: string | null }[] = [];
       requestLog = () => requests.map((request) => request.path.split('/').pop()).join(',');
       globalThis.fetch = async (input, init) => {
@@ -114,7 +117,7 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
         if (url.pathname === '/rest/v1/rpc/get_my_account_progress') return Response.json(serverProgress(accountTotal, achievements));
         if (url.pathname === '/rest/v1/rpc/get_my_run_history') return Response.json([]);
         if (url.pathname === '/functions/v1/run-start') {
-          return Response.json({ sessionId: SESSION, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), config: body.config, questionCount: endless ? null : 20, question: question(0) });
+          return Response.json({ sessionId: SESSION, expiresAt: new Date(Date.now() + 3_600_000).toISOString(), config: body.config, questionCount: stream ? null : 20, endsInMs: timed ? 1500 : null, question: question(0) });
         }
         if (url.pathname === '/functions/v1/run-answer') {
           // The server decides correctness and score; the client only displays them.
@@ -122,9 +125,13 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
           if (correct) score += 150;
           return Response.json({ index: body.index, correct, gained: correct ? 150 : 0, score, combo: correct ? 1 : 0, bestCombo: 1, answerMs: 1200, answerCountry: { de: 'Deutschland', en: 'Germany' } });
         }
-        if (url.pathname === '/functions/v1/run-next') return Response.json({ index: body.index, question: question(body.index) });
+        if (url.pathname === '/functions/v1/run-next') {
+          // The server ended the run (e.g. lives out of sync): 409 with code run-over.
+          if (runOver) return Response.json({ error: 'Die Runde ist beendet: Du hast keine Leben mehr.', code: 'run-over' }, { status: 409 });
+          return Response.json({ index: body.index, question: question(body.index) });
+        }
         if (url.pathname === '/functions/v1/run-submit') {
-          const xp = endless ? 13 : 442;
+          const xp = endless ? 13 : runOver ? 7 : timed ? 5 : 442;
           accountTotal += xp;
           achievements = [{ id: 'first', runId: SESSION, unlockedAt: new Date().toISOString() }];
           return Response.json({ verified: true, duplicate: false, result: { runId: SESSION, score, correct: 10, totalQuestions: 20 }, xp });
@@ -134,7 +141,11 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
 
       const config = endless
         ? { mode: 'endless', difficulty: 'medium', includeTerritories: false }
-        : scenario === 'account-training'
+        : runOver
+          ? { mode: 'survival', difficulty: 'medium', includeTerritories: false }
+          : timed
+            ? { mode: 'time', difficulty: 'medium', includeTerritories: false, duration: 60 }
+            : scenario === 'account-training'
           ? { mode: 'world', difficulty: 'hard', includeTerritories: false, fixedIsos: ['de', 'fr'] }
           : { mode: 'world', difficulty: 'hard', includeTerritories: false };
       function GameWhenReady() {
@@ -150,7 +161,14 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
 
       const online = scenario === 'account-complete' || scenario === 'account-quit';
       const count = (path: string) => requests.filter((request) => request.path === path).length;
-      if (endless) {
+      if (runOver || timed) {
+        await waitFor(() => text().includes('Frage 1') && !!button('Überspringen'), `${scenario}: question 0`);
+        await click('Überspringen');
+        // Time Attack ends on the server clock (1.5 s left here), not after the full 60 s.
+        for (let i = 0; i < 100 && !/Runde beendet/.test(text()); i += 1) {
+          await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+        }
+      } else if (endless) {
         // Endless has one life: a correct first answer, then a miss ends the round on its own.
         await waitFor(() => text().includes('Frage 1') && !!button('Überspringen'), 'endless: question 0');
         await click('Überspringen');
@@ -204,6 +222,14 @@ it('counts server-verified rounds of every mode for signed-in accounts and store
           assert.deepEqual(request.body ?? {}, {}, 'no local data is sent with the progress request');
         }
         assert.ok(paths.filter((path) => path === '/rest/v1/rpc/get_my_account_progress').length >= 2, 'progress is reloaded after the round');
+      } else if (runOver) {
+        await waitFor(() => /\+7 Konto-XP/.test(text()), 'run-over XP shown');
+        assert.match(text(), /Du hast keine Leben mehr\. Gewertet werden die Antworten bis dahin\./);
+        assert.equal(count('/functions/v1/run-submit'), 1, 'a run ended by the server is still submitted');
+      } else if (timed) {
+        await waitFor(() => /\+5 Konto-XP/.test(text()), 'time attack XP shown');
+        assert.equal(count('/functions/v1/run-submit'), 1);
+        assert.equal((requests.find((request) => request.path === '/functions/v1/run-start')!.body as { config: { duration: number } }).config.duration, 60);
       } else if (scenario === 'account-endless') {
         await waitFor(() => /\+13 Konto-XP/.test(text()), 'endless XP shown');
         assert.equal(count('/functions/v1/run-answer'), 2);

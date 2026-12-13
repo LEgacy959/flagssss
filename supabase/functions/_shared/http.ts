@@ -5,9 +5,20 @@ export const corsHeaders = {
 };
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status = 400) {
+  /** code: optional machine-readable reason for the client, e.g. 'run-over'. */
+  constructor(message: string, readonly status = 400, readonly code?: string) {
     super(message);
   }
+}
+
+/**
+ * Maps the end-of-run reasons raised by issue_game_question and record_game_answer
+ * (public.run_session_end_reason) to a 409 for the client; null for other errors.
+ */
+export function runOverError(message: string): ApiError | null {
+  if (message.includes('game over')) return new ApiError('Die Runde ist beendet: Du hast keine Leben mehr.', 409, 'run-over');
+  if (message.includes('time limit reached')) return new ApiError('Die Zeit ist abgelaufen. Die Runde ist beendet.', 409, 'run-over');
+  return null;
 }
 
 export function jsonResponse(body: unknown, status = 200): Response {
@@ -31,7 +42,7 @@ export async function readJson(request: Request): Promise<Record<string, unknown
 }
 
 export function handleError(error: unknown): Response {
-  if (error instanceof ApiError) return jsonResponse({ error: error.message }, error.status);
+  if (error instanceof ApiError) return jsonResponse(error.code ? { error: error.message, code: error.code } : { error: error.message }, error.status);
   console.error('FLAGORA online request failed', error);
   return jsonResponse({ error: 'Die Online-Anfrage konnte nicht verarbeitet werden.' }, 500);
 }

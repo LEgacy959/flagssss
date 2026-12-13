@@ -65,7 +65,7 @@ it('shows only the current regular account XP, level, progress and rank, never f
       let rest = xp;
       while (rest >= Math.round(100 * level ** 1.5)) { rest -= Math.round(100 * level ** 1.5); level += 1; }
       return {
-        xp, level, levelXp: rest, levelNeed: Math.round(100 * level ** 1.5), games: 1, correct: 1, answers: 1, answerMs: 1000,
+        xp, level, levelXp: rest, levelNeed: Math.round(100 * level ** 1.5), xpToday: 0, xpDayLimit: 10000, xpRunLimit: 1500, games: 1, correct: 1, answers: 1, answerMs: 1000,
         bestScore: 100, bestCombo: 1, perfectRuns: 0, dailyRuns: 0, dayStreak: 1, bestDayStreak: 1, lastPlayDate: '2026-12-13',
         dailyDoneToday: false, today: '2026-12-13', countries: [], modes: [], achievements: [],
       };

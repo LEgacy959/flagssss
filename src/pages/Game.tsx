@@ -10,7 +10,7 @@ import type { AccountProgress } from '../lib/accountProgress';
 import { ACHIEVEMENTS, rankFor } from '../lib/progress';
 import { features } from '../lib/features';
 import { supabaseConfigured } from '../lib/supabase';
-import { markOnlineQuestionReady, startOnlineRun, submitOnlineAnswer, submitOnlineRun, useOnlineHint as requestOnlineHint } from '../services/onlineRunService';
+import { markOnlineQuestionReady, OnlineRunOverError, startOnlineRun, submitOnlineAnswer, submitOnlineRun, useOnlineHint as requestOnlineHint } from '../services/onlineRunService';
 import { useAccountXp } from '../context/AccountXpContext';
 import {
   buildFixedQuestions,
@@ -134,6 +134,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     finished: false,
     feedback: null as Feedback | null,
     newBest: false,
+    /** Why the server ended the round early (no lives left, time is up); shown on the result screen. */
+    runOver: null as string | null,
     xp: { kind: 'none' } as XpStatus,
   });
   if (authLoading || user?.is_anonymous || startingAccount.current !== user?.id) startingAccount.current = undefined;
@@ -165,7 +167,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         g.current.question = ticket.question;
         g.current.startedAt = Date.now();
         g.current.qStart = Date.now();
-        if (rules.timeLimit) g.current.endAt = Date.now() + rules.timeLimit * 1000;
+        // Time Attack runs on the server clock: the window started with the server-side session.
+        if (rules.timeLimit) g.current.endAt = Date.now() + (ticket.endsInMs ?? rules.timeLimit * 1000);
         force();
       })
       .catch(() => {
@@ -269,8 +272,13 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
           setHl(-1);
           force();
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           online.pending = false;
+          if (error instanceof OnlineRunOverError) {
+            s.runOver = error.message;
+            finish();
+            return;
+          }
           online.error = 'Die nächste Frage konnte nicht geladen werden. Bitte versuche es erneut.';
           force();
         });
@@ -353,8 +361,14 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         timeoutRef.current = window.setTimeout(() => nextRef.current(), result.correct ? 900 : 2000);
         force();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         run.pending = false;
+        if (error instanceof OnlineRunOverError) {
+          if (s.finished) return;
+          s.runOver = error.message;
+          finish();
+          return;
+        }
         s.locked = false;
         run.error = 'Die Antwort konnte nicht übermittelt werden. Bitte versuche es erneut.';
         force();
@@ -778,6 +792,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
               <div className="mt-1 font-display text-5xl font-semibold tabular-nums tracking-tight text-white sm:text-6xl">{s.score.toLocaleString('de-DE')}</div>
               <div className="text-sm text-slate-400">Punkte</div>
             </div>
+            {s.runOver && (
+              <div className="mt-3 rounded-xl border border-rose-300/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-100" role="status">
+                {s.runOver} Gewertet werden die Antworten bis dahin.
+              </div>
+            )}
             {s.newBest && (
               <div className="mt-3 rounded-xl border border-amber-200/15 bg-amber-200/[0.05] px-4 py-3 text-sm font-semibold text-amber-100" role="status">
                 🏆 Neue persönliche Bestleistung
@@ -883,6 +902,13 @@ function RoundXp({ xp, online, hint, onRetry }: { xp: XpStatus; online: boolean;
       {progress && xp.levelBefore !== null && progress.level > xp.levelBefore && (
         <div className="mt-1 font-semibold text-amber-100">Level {progress.level} erreicht! 🎉</div>
       )}
+      {progress && progress.xpToday >= progress.xpDayLimit ? (
+        <div className="mt-1 text-xs text-slate-400">
+          Tageslimit von {progress.xpDayLimit.toLocaleString('de-DE')} XP erreicht. Ab 00:00 Uhr UTC gibt es wieder XP.
+        </div>
+      ) : progress && xp.gained >= progress.xpRunLimit ? (
+        <div className="mt-1 text-xs text-slate-400">Höchstwert von {progress.xpRunLimit.toLocaleString('de-DE')} XP pro Runde erreicht.</div>
+      ) : null}
       {xp.achievements.map((id) => (
         <div key={id} className="mt-1 text-amber-200">🏅 {ACHIEVEMENTS.find((a) => a.id === id)?.name ?? id}</div>
       ))}

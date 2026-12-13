@@ -5,7 +5,7 @@ import { emptyProfile, parseAccountProgress, parseRunHistory, profileFromAccount
 const RUN = '423e4567-e89b-42d3-a456-426614174000';
 
 const serverProgress = () => ({
-  xp: 442, level: 3, levelXp: 59, levelNeed: 520,
+  xp: 442, level: 3, levelXp: 59, levelNeed: 520, xpToday: 442, xpDayLimit: 10000, xpRunLimit: 1500,
   games: 2, correct: 25, answers: 30, answerMs: 45_000, bestScore: 2400, bestCombo: 12,
   perfectRuns: 1, dailyRuns: 1, dayStreak: 2, bestDayStreak: 4, lastPlayDate: '2026-12-13',
   dailyDoneToday: true, today: '2026-12-13',

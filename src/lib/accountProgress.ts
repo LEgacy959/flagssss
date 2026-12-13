@@ -9,6 +9,10 @@ export interface AccountProgress {
   level: number;
   levelXp: number;
   levelNeed: number;
+  /** XP earned today (UTC) and the server-side limits per UTC day and per run. */
+  xpToday: number;
+  xpDayLimit: number;
+  xpRunLimit: number;
   games: number;
   correct: number;
   answers: number;
@@ -81,6 +85,9 @@ export function parseAccountProgress(value: unknown): AccountProgress {
     level: int(v.level),
     levelXp: int(v.levelXp),
     levelNeed: int(v.levelNeed),
+    xpToday: int(v.xpToday),
+    xpDayLimit: int(v.xpDayLimit),
+    xpRunLimit: int(v.xpRunLimit),
     games: int(v.games),
     correct: int(v.correct),
     answers: int(v.answers),

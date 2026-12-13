@@ -164,14 +164,32 @@ it('keeps account progress fully server-side, once per run, scoped to the accoun
     const short = await play(USER_A, 'continent', 'easy', [true, true], 10);
     await assert.rejects(finalize(short), /incomplete fixed run/);
     assert.equal(await runXp(cheat.runId, USER_A), null);
-    // Answers after the last life: the whole finalization is rejected, nothing is stored.
-    for (const [mode, pattern] of [['endless', [false, true]], ['survival', [false, false, false, true]], ['hardcore', [true, false, false, true]]] as const) {
-      const run = await play(USER_A, mode, 'medium', [...pattern]);
-      await assert.rejects(finalize(run), /answers after the last life/, mode);
-      assert.equal(await runXp(run.runId, USER_A), null);
-      await db.exec('reset role');
-      assert.equal((await db.query('select 1 from public.game_runs where id = $1', [run.runId])).rows.length, 0);
+    // Game over is enforced while playing: no further question and no answer after the last life.
+    for (const [mode, pattern] of [['endless', [false]], ['survival', [false, false, false]], ['hardcore', [true, false, false]]] as const) {
+      const run = await play(USER_A, mode, 'medium', [...pattern], 10);
+      const next = pattern.length;
+      await asService();
+      await assert.rejects(db.query('select public.issue_game_question($1, $2, $3)', [run.runId, USER_A, next]), /game over: no lives left/, `${mode}: next question`);
+      await assert.rejects(
+        db.query(`select public.record_game_answer($1, $2, $3, '{"guessType":"skip","guess":null}'::jsonb, '{"correct":true}'::jsonb, true, 100, 1, 1, 500)`, [run.runId, USER_A, next]),
+        /game over: no lives left/, `${mode}: answer`,
+      );
+      // Retrying the last, already recorded answer stays idempotent.
+      const retry = await db.query<{ r: { correct: boolean } }>(
+        `select public.record_game_answer($1, $2, $3, $4::jsonb, '{}'::jsonb, false, 0, 0, 0, 0) as r`,
+        [run.runId, USER_A, next - 1, JSON.stringify({ guessType: 'text', guess: `g${next - 1}` })],
+      );
+      assert.equal(retry.rows[0].r.correct, pattern[next - 1]);
     }
+    // Second barrier: a log with an answer after the last life (written around the RPCs) is never finalized.
+    const tampered = await play(USER_A, 'endless', 'medium', [false], 10);
+    await db.exec('reset role');
+    await db.query(`update public.run_sessions set answer_log = answer_log || '[{"input":{},"result":{"correct":true}}]'::jsonb,
+      current_index = 2, correct_total = 1, score_total = 100, answer_ms_total = 2000 where id = $1`, [tampered.runId]);
+    await assert.rejects(finalize(tampered, { score: 100, correct: 1, total: 2 }), /answers after the last life/);
+    assert.equal(await runXp(tampered.runId, USER_A), null);
+    await db.exec('reset role');
+    assert.equal((await db.query('select 1 from public.game_runs where id = $1', [tampered.runId])).rows.length, 0);
     assert.equal((await progress(USER_A)).games, 1);
 
     // Every mode yields a validated result and XP: per-country correctness follows the server log.

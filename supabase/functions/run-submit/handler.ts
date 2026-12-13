@@ -79,11 +79,11 @@ export function createRunSubmitHandler(dependencies: RunSubmitDependencies) {
         throw new ApiError('Diese Runde wurde noch nicht vollständig abgeschlossen.', 409);
       }
 
-      const durationMs = Math.max(1, Date.now() - new Date(session.created_at).getTime());
+      let durationMs = Math.max(1, Date.now() - new Date(session.created_at).getTime());
       if (durationMs > 7_200_000) throw new ApiError('Die Runde hat die maximale Dauer überschritten.', 410);
-      if (config.mode === 'time' && durationMs > (config.duration! + 5) * 1000) {
-        throw new ApiError('Die Zeitvorgabe wurde überschritten.');
-      }
+      // Time Attack: record_game_answer only accepts answers inside the server-side window (plus a
+      // latency grace), so a late submission (cold start, slow network) must not void the round.
+      if (config.mode === 'time') durationMs = Math.min(durationMs, config.duration! * 1000);
       const dailyDate = config.mode === 'daily' ? config.daily : undefined;
       if (dailyDate && dailyDate !== new Date().toISOString().slice(0, 10)) throw new ApiError('Die Daily Challenge ist abgelaufen.', 410);
 
@@ -114,6 +114,9 @@ export function createRunSubmitHandler(dependencies: RunSubmitDependencies) {
       if (finalizeError) {
         if (finalizeError.message.includes('expired')) throw new ApiError('Run-Session ist abgelaufen.', 410);
         if (finalizeError.message.includes('incomplete')) throw new ApiError('Diese Runde wurde noch nicht vollständig abgeschlossen.', 409);
+        if (finalizeError.message.includes('after the last life')) {
+          throw new ApiError('Diese Runde enthält Antworten nach dem letzten Leben und kann nicht gewertet werden.', 409);
+        }
         throw finalizeError;
       }
       const submitted = result?.[0];

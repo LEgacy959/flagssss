@@ -1,5 +1,5 @@
 import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
-import { ApiError, handleError, jsonResponse, readJson } from '../_shared/http.ts';
+import { ApiError, handleError, jsonResponse, readJson, runOverError } from '../_shared/http.ts';
 import { flagImageData, parseQuestionList, toPublicQuestion } from '../_shared/game.ts';
 
 Deno.serve(async (request) => {
@@ -21,6 +21,8 @@ Deno.serve(async (request) => {
       p_question_index: body.index,
     });
     if (error) {
+      const over = runOverError(error.message);
+      if (over) throw over;
       if (error.message.includes('expired')) throw new ApiError('Run-Session ist abgelaufen.', 410);
       if (error.message.includes('index')) throw new ApiError('Die nächste Frage ist noch nicht verfügbar.', 409);
       throw error;

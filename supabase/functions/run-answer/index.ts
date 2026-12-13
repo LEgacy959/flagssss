@@ -1,7 +1,7 @@
 import { verifyOnlineAnswer } from '../../../src/lib/runValidation.ts';
 import { COUNTRY_BY_ISO } from '../../../src/data/countries.ts';
 import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
-import { ApiError, handleError, jsonResponse, readJson } from '../_shared/http.ts';
+import { ApiError, handleError, jsonResponse, readJson, runOverError } from '../_shared/http.ts';
 import { parseQuestionList, parseStoredConfig, toPublicAnswerResult } from '../_shared/game.ts';
 
 Deno.serve(async (request) => {
@@ -104,6 +104,8 @@ Deno.serve(async (request) => {
       p_answer_ms: verified.answerMs,
     });
     if (error) {
+      const over = runOverError(error.message);
+      if (over) throw over;
       if (error.message.includes('expired')) throw new ApiError('Run-Session ist abgelaufen.', 410);
       if (error.message.includes('index')) throw new ApiError('Diese Antwort wurde bereits übermittelt.', 409);
       throw error;

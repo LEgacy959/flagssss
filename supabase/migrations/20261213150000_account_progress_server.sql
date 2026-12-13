@@ -27,10 +27,15 @@ begin
     or to_regprocedure('public.finalize_game_run(uuid, uuid, text, text, text, bigint, integer, integer, integer, integer, integer, text[], date)') is null then
     raise exception 'account progress requires migrations 20261212161000_verified_run_xp and 20261213120000_account_run_xp';
   end if;
+  if to_regprocedure('public.issue_game_question(uuid, uuid, integer)') is null
+    or to_regprocedure('public.record_game_answer(uuid, uuid, integer, jsonb, jsonb, boolean, bigint, integer, integer, integer)') is null then
+    raise exception 'issue_game_question or record_game_answer with the expected signature is missing';
+  end if;
   if to_regclass('public.account_stats') is not null
     or to_regclass('public.account_country_stats') is not null
     or to_regclass('public.account_mode_bests') is not null
-    or to_regclass('public.account_achievements') is not null then
+    or to_regclass('public.account_achievements') is not null
+    or to_regclass('public.account_progress_config') is not null then
     raise exception 'account progress tables already exist';
   end if;
 end;
@@ -99,6 +104,182 @@ alter table public.account_achievements enable row level security;
 revoke all on public.account_stats, public.account_country_stats, public.account_mode_bests, public.account_achievements
   from public, anon, authenticated, service_role;
 
+-- Central, server-only limits. Change them with SQL as the database owner, e.g.
+--   update public.account_progress_config set xp_per_day_max = 12000, updated_at = now();
+-- xp_per_run_max / xp_per_day_max: account XP cap per run and per UTC day (award_verified_run_xp).
+-- time_grace_seconds: latency allowance after the Time Attack window for answers in flight.
+create table public.account_progress_config (
+  id boolean primary key default true check (id),
+  xp_per_run_max integer not null check (xp_per_run_max between 0 and 1000000),
+  xp_per_day_max integer not null check (xp_per_day_max between 0 and 10000000),
+  time_grace_seconds integer not null check (time_grace_seconds between 0 and 60),
+  updated_at timestamptz not null default now()
+);
+insert into public.account_progress_config (id, xp_per_run_max, xp_per_day_max, time_grace_seconds)
+values (true, 1500, 10000, 10);
+alter table public.account_progress_config enable row level security;
+revoke all on public.account_progress_config from public, anon, authenticated, service_role;
+
+-- Daily XP total per account (award_verified_run_xp, get_my_account_progress).
+create index verified_run_xp_user_awarded on public.verified_run_xp (user_id, awarded_at);
+
+-- Why a started run may take no further question or answer: no lives left (endless 1,
+-- survival 3, hardcore 2 misses, as in rulesFor) or the Time Attack window plus the configured
+-- grace is over, measured from the server-side session start. Null while the run may go on.
+create function public.run_session_end_reason(
+  p_mode text, p_duration text, p_created_at timestamptz, p_answers integer, p_correct integer
+) returns text
+language sql stable set search_path = ''
+as $fn$
+  select case
+    when p_mode in ('endless', 'survival', 'hardcore')
+      and p_answers - p_correct >= case p_mode when 'endless' then 1 when 'survival' then 3 else 2 end
+      then 'game over: no lives left'
+    when p_mode = 'time'
+      and now() > p_created_at + pg_catalog.make_interval(secs => (coalesce(p_duration, '60')::integer
+        + (select c.time_grace_seconds from public.account_progress_config c))::double precision)
+      then 'time limit reached'
+  end
+$fn$;
+
+revoke all on function public.run_session_end_reason(text, text, timestamptz, integer, integer) from public, anon, authenticated;
+
+-- issue_game_question and record_game_answer: production bodies (supabase/baseline/
+-- 20261210220000_leaderboards.sql) plus the end-of-run check above, under the session lock.
+-- A retried, already recorded answer is still answered idempotently.
+create or replace function public.issue_game_question(
+  p_run_id uuid,
+  p_user_id uuid,
+  p_question_index integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  session_row public.run_sessions%rowtype;
+  question jsonb;
+  end_reason text;
+begin
+  if auth.role() is distinct from 'service_role' then
+    raise exception 'service role required';
+  end if;
+
+  select rs.* into session_row
+  from public.run_sessions rs
+  where rs.id = p_run_id and rs.user_id = p_user_id
+  for update;
+  if not found or session_row.status <> 'started' or session_row.expires_at <= now() then
+    raise exception 'run session expired';
+  end if;
+  end_reason := public.run_session_end_reason(session_row.config ->> 'mode', session_row.config ->> 'duration',
+    session_row.created_at, session_row.current_index, session_row.correct_total);
+  if end_reason is not null then
+    raise exception '%', end_reason using errcode = 'P0001';
+  end if;
+  if p_question_index <> session_row.current_index
+    or p_question_index < 0
+    or p_question_index >= jsonb_array_length(session_row.question_set) then
+    raise exception 'unexpected question index';
+  end if;
+  if not session_row.question_issued then
+    update public.run_sessions
+    set question_issued = true, question_started_at = now()
+    where id = p_run_id;
+  end if;
+  question := session_row.question_set -> p_question_index;
+  return jsonb_build_object('index', p_question_index, 'question', question);
+end;
+$$;
+
+create or replace function public.record_game_answer(
+  p_run_id uuid,
+  p_user_id uuid,
+  p_answer_index integer,
+  p_input jsonb,
+  p_result jsonb,
+  p_correct boolean,
+  p_score_gain bigint,
+  p_combo integer,
+  p_best_combo integer,
+  p_answer_ms integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  session_row public.run_sessions%rowtype;
+  previous jsonb;
+  next_index integer;
+  end_reason text;
+begin
+  if auth.role() is distinct from 'service_role' then
+    raise exception 'service role required';
+  end if;
+  if p_input is null or jsonb_typeof(p_input) <> 'object'
+    or p_result is null or jsonb_typeof(p_result) <> 'object'
+    or p_correct is null
+    or p_score_gain not between 0 and 1000000
+    or p_combo not between 0 and 500
+    or p_best_combo not between p_combo and 500
+    or p_answer_ms not between 0 and 7200000 then
+    raise exception 'invalid verified answer';
+  end if;
+
+  select rs.* into session_row
+  from public.run_sessions rs
+  where rs.id = p_run_id and rs.user_id = p_user_id
+  for update;
+  if not found then raise exception 'run session not found'; end if;
+  if session_row.status <> 'started' or session_row.expires_at <= now() then
+    raise exception 'run session expired';
+  end if;
+
+  if p_answer_index < session_row.current_index then
+    previous := session_row.answer_log -> p_answer_index;
+    if previous -> 'input' = p_input then return previous -> 'result'; end if;
+    raise exception 'answer index already used';
+  end if;
+  end_reason := public.run_session_end_reason(session_row.config ->> 'mode', session_row.config ->> 'duration',
+    session_row.created_at, session_row.current_index, session_row.correct_total);
+  if end_reason is not null then
+    raise exception '%', end_reason using errcode = 'P0001';
+  end if;
+  if p_answer_index <> session_row.current_index
+    or p_answer_index >= jsonb_array_length(session_row.question_set) then
+    raise exception 'unexpected question index';
+  end if;
+  if not session_row.question_issued then raise exception 'question not issued'; end if;
+  if p_answer_ms > greatest(0, floor(extract(epoch from (now() - session_row.question_started_at)) * 1000)::integer) + 5000 then
+    raise exception 'answer time exceeds server elapsed time';
+  end if;
+
+  next_index := session_row.current_index + 1;
+  update public.run_sessions
+  set current_index = next_index,
+      current_combo = p_combo,
+      score_total = score_total + p_score_gain,
+      correct_total = correct_total + case when p_correct then 1 else 0 end,
+      best_combo = greatest(best_combo, p_best_combo),
+      answer_ms_total = answer_ms_total + p_answer_ms,
+      hint_count = 0,
+      question_started_at = now(),
+      question_issued = false,
+      answer_log = answer_log || jsonb_build_array(jsonb_build_object('input', p_input, 'result', p_result))
+  where id = p_run_id;
+
+  return p_result;
+end;
+$$;
+
+revoke all on function public.issue_game_question(uuid, uuid, integer) from public, anon, authenticated;
+revoke all on function public.record_game_answer(uuid, uuid, integer, jsonb, jsonb, boolean, bigint, integer, integer, integer) from public, anon, authenticated;
+grant execute on function public.issue_game_question(uuid, uuid, integer) to service_role;
+grant execute on function public.record_game_answer(uuid, uuid, integer, jsonb, jsonb, boolean, bigint, integer, integer, integer) to service_role;
+
 -- Level from total XP. Same curve as src/lib/progress.ts: level n needs round(100 * n^1.5) XP.
 create function public.account_level_info(p_xp bigint)
 returns table (level integer, level_xp bigint, level_need bigint)
@@ -142,6 +323,9 @@ declare
   max_lives integer;
   log_correct integer;
   early_misses integer;
+  run_cap integer;
+  day_cap integer;
+  earned_today bigint;
   key text;
   today date := (now() at time zone 'utc')::date;
 begin
@@ -215,6 +399,15 @@ begin
   if run_row.mode = 'daily' and not first_daily then
     awarded := 0;
   end if;
+  -- Caps per run and per UTC day; the per-account lock above makes the daily sum exact.
+  select c.xp_per_run_max, c.xp_per_day_max into run_cap, day_cap from public.account_progress_config c;
+  if not found then
+    raise exception 'account progress config missing';
+  end if;
+  select coalesce(sum(x.xp), 0) into earned_today
+  from public.verified_run_xp x
+  where x.user_id = run_row.user_id and x.awarded_at >= (today::timestamp at time zone 'utc');
+  awarded := least(awarded, run_cap, greatest(0, day_cap - earned_today))::integer;
 
   insert into public.verified_run_xp (run_id, user_id, xp)
   values (run_row.id, run_row.user_id, awarded)
@@ -325,6 +518,9 @@ declare
   stats public.account_stats%rowtype;
   total bigint;
   lvl record;
+  earned_today bigint;
+  run_cap integer;
+  day_cap integer;
   today date := (now() at time zone 'utc')::date;
 begin
   if actor is null or not exists (
@@ -333,7 +529,10 @@ begin
     raise exception 'Ein reguläres Konto ist erforderlich.' using errcode = '42501';
   end if;
 
-  select coalesce(sum(x.xp), 0) into total from public.verified_run_xp x where x.user_id = actor;
+  select coalesce(sum(x.xp), 0), coalesce(sum(x.xp) filter (where x.awarded_at >= (today::timestamp at time zone 'utc')), 0)
+  into total, earned_today
+  from public.verified_run_xp x where x.user_id = actor;
+  select c.xp_per_run_max, c.xp_per_day_max into run_cap, day_cap from public.account_progress_config c;
   select * into lvl from public.account_level_info(total);
   select s.* into stats from public.account_stats s where s.user_id = actor;
 
@@ -342,6 +541,9 @@ begin
     'level', lvl.level,
     'levelXp', lvl.level_xp,
     'levelNeed', lvl.level_need,
+    'xpToday', earned_today,
+    'xpDayLimit', day_cap,
+    'xpRunLimit', run_cap,
     'games', coalesce(stats.games, 0),
     'correct', coalesce(stats.correct, 0),
     'answers', coalesce(stats.answers, 0),

@@ -13,6 +13,8 @@ interface Scenario {
   storedXp?: number | null;
   failXpLookup?: boolean;
   finalizeError?: string;
+  /** Time Attack round of 60 s, submitted this many ms after the session start. */
+  timeAttackSubmittedAfterMs?: number;
 }
 
 function setup(scenario: Scenario) {
@@ -21,12 +23,14 @@ function setup(scenario: Scenario) {
   const session = {
     id: RUN_ID,
     user_id: USER_ID,
-    config: { mode: 'world', difficulty: 'hard', includeTerritories: false },
+    config: scenario.timeAttackSubmittedAfterMs === undefined
+      ? { mode: 'world', difficulty: 'hard', includeTerritories: false }
+      : { mode: 'time', difficulty: 'hard', includeTerritories: false, duration: 60 },
     question_set: Array.from({ length: 20 }, (_, i) => ({
       id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`, answerIso: 'de', continent: 'EU',
     })),
     status: scenario.status ?? 'started',
-    created_at: new Date(Date.now() - 60_000).toISOString(),
+    created_at: new Date(Date.now() - (scenario.timeAttackSubmittedAfterMs ?? 60_000)).toISOString(),
     expires_at: new Date(Date.now() + 3_600_000).toISOString(),
     current_index: answered,
     score_total: 2000,
@@ -121,6 +125,23 @@ it('run-submit finalizes from server state and reports only ledger XP of regular
     assert.equal(incomplete.response.status, 409);
     assert.equal(paths(incomplete.calls).includes('/rest/v1/rpc/finalize_game_run'), false);
     assert.equal((await submit({ finalizeError: 'incomplete fixed run' })).response.status, 409);
+
+    // Answers after the last life (second barrier in award_verified_run_xp): a clear 409.
+    const lives = await submit({ finalizeError: 'answers after the last life' });
+    assert.equal(lives.response.status, 409);
+    assert.match(lives.json.error, /nach dem letzten Leben/);
+
+    // Time Attack submitted late (cold start, slow network): still finalized, duration capped at the window.
+    for (const after of [62_000, 90_000]) {
+      const late = await submit({ timeAttackSubmittedAfterMs: after });
+      assert.equal(late.response.status, 200, `submitted after ${after} ms`);
+      const body = late.calls.find((call) => call.path === '/rest/v1/rpc/finalize_game_run')!.body as Record<string, unknown>;
+      assert.equal(body.p_mode, 'time');
+      assert.equal(body.p_duration_ms, 60_000);
+    }
+    const quick = await submit({ timeAttackSubmittedAfterMs: 30_000 });
+    const quickDuration = (quick.calls.find((call) => call.path === '/rest/v1/rpc/finalize_game_run')!.body as Record<string, number>).p_duration_ms;
+    assert.ok(quickDuration >= 30_000 && quickDuration < 31_000);
 
     // A failing XP lookup is reported as an error instead of being hidden.
     const failed = await submit({ failXpLookup: true });

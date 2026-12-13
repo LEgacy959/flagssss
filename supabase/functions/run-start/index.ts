@@ -27,6 +27,9 @@ Deno.serve(async (request) => {
       }
     }
     if (!questions.length) throw new ApiError('Für diese Auswahl sind keine Fragen verfügbar.');
+    // Load the first flag before the session exists: the Time Attack window starts with the session,
+    // so a slow flag fetch must not consume playing time.
+    const firstFlag = await flagImageData(questions[0].country.iso);
 
     const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
     const storedQuestions = toStoredQuestions(questions);
@@ -47,13 +50,20 @@ Deno.serve(async (request) => {
     const persistedQuestions = parseQuestionList(session.question_set);
     const firstQuestion = persistedQuestions[0];
     if (!firstQuestion) throw new Error('Die gespeicherte Fragenliste ist leer.');
-    const question = toPublicQuestion(firstQuestion, await flagImageData(firstQuestion.answerIso));
+    if (firstQuestion.answerIso !== questions[0].country.iso) throw new Error('Die gespeicherte Fragenliste passt nicht zur Runde.');
+    const question = toPublicQuestion(firstQuestion, firstFlag);
+    // Remaining Time Attack time, measured from the server-side session start.
+    const limitMs = rules.timeLimit === null ? null : rules.timeLimit * 1000;
+    const endsInMs = limitMs === null
+      ? null
+      : Math.max(0, Math.min(limitMs, limitMs - (Date.now() - new Date(session.created_at).getTime())));
 
     return jsonResponse({
       sessionId: session.id,
       expiresAt: session.expires_at,
       config,
       questionCount: rules.maxQuestions === null ? null : questions.length,
+      endsInMs,
       question,
     });
   } catch (error) {
