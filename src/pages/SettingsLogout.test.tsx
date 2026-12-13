@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { act, createElement } from 'react';
+import { act, createElement, Fragment } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { createServer } from 'vite';
 
@@ -80,10 +80,9 @@ it('logs out from the account, returns home, and preserves local game data', asy
 
   let renderer: TestRenderer.ReactTestRenderer | undefined;
   try {
-    const [{ supabase }, { AuthProvider }, { CloudSyncProvider }, { StoreProvider }, { default: SettingsPage }, { default: ProfilePage }, router] = await Promise.all([
+    const [{ supabase }, { AuthProvider }, { StoreProvider }, { default: SettingsPage }, { default: ProfilePage }, router] = await Promise.all([
       vite.ssrLoadModule('/src/lib/supabase.ts'),
       vite.ssrLoadModule('/src/context/AuthContext.tsx'),
-      vite.ssrLoadModule('/src/context/CloudSyncContext.tsx'),
       vite.ssrLoadModule('/src/store/StoreContext.tsx'),
       vite.ssrLoadModule('/src/pages/SettingsPage.tsx'),
       vite.ssrLoadModule('/src/pages/ProfilePage.tsx'),
@@ -117,7 +116,7 @@ it('logs out from the account, returns home, and preserves local game data', asy
               AuthProvider,
               null,
               createElement(
-                CloudSyncProvider,
+                Fragment,
                 null,
                 createElement(CurrentPath),
                 createElement(

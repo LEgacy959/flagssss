@@ -4,7 +4,6 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { StoreProvider } from './store/StoreContext';
 import { AuthProvider } from './context/AuthContext';
-import { CloudSyncProvider } from './context/CloudSyncContext';
 import { AccountXpProvider } from './context/AccountXpContext';
 import { UiVariantProvider } from './context/UiVariantContext';
 import './index.css';
@@ -14,13 +13,11 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <StoreProvider>
         <AuthProvider>
-          <CloudSyncProvider>
-            <AccountXpProvider>
-              <UiVariantProvider>
-                <App />
-              </UiVariantProvider>
-            </AccountXpProvider>
-          </CloudSyncProvider>
+          <AccountXpProvider>
+            <UiVariantProvider>
+              <App />
+            </UiVariantProvider>
+          </AccountXpProvider>
         </AuthProvider>
       </StoreProvider>
     </BrowserRouter>

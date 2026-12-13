@@ -1,14 +1,12 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
 import { BarChart3, BookOpen, Cloud, Home, LogIn, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
-import { levelInfo, rankFor } from '../lib/progress';
 import { Progress } from './ui';
 import { BrandMark } from './BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { DuelNotificationPopup, useDuelNotifications } from './DuelNotifications';
 import { useAccountXp } from '../context/AccountXpContext';
 import { accountXpLabel } from '../lib/accountXp';
-import { features } from '../lib/features';
 
 const links = [
   { to: '/', label: 'Start', icon: Home, end: true },
@@ -36,8 +34,6 @@ export function Layout() {
   const { store, settings } = useStore();
   const { user, session, enabled } = useAuth();
   const notifications = useDuelNotifications(user && !user.is_anonymous ? user.id : null, session?.access_token ?? null);
-  const lv = levelInfo(store.profile.xp);
-  const rank = rankFor(lv.level);
   const accountXp = useAccountXp();
 
   return (
@@ -66,15 +62,11 @@ export function Layout() {
             <Link to="/stats" className="glass flex min-w-0 items-center gap-3 rounded-xl px-3 py-2 transition hover:border-white/15 hover:bg-white/[0.06]" title="Profil & Fortschritt">
               <div className="text-right leading-tight">
                 <div className="max-w-28 truncate text-xs font-semibold text-white">{store.profile.name}</div>
-                {features.accountXp ? (
-                  <div className="text-[11px] text-slate-400">{accountXpLabel(accountXp, !!user && !user.is_anonymous)}</div>
-                ) : (
-                  <div className="text-[11px]" style={{ color: rank.color }}>
-                    Lv. {lv.level} · {rank.name}
-                  </div>
-                )}
+                <div className="text-[11px] text-slate-400">{accountXpLabel(accountXp, !!user && !user.is_anonymous)}</div>
               </div>
-              <Progress value={lv.pct} className="hidden w-16 xl:block" />
+              {accountXp.progress && (
+                <Progress value={accountXp.progress.levelXp / accountXp.progress.levelNeed} className="hidden w-16 xl:block" />
+              )}
             </Link>
             <Link
               to={user ? '/profile' : '/auth'}

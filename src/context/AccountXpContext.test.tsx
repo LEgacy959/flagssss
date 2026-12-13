@@ -59,6 +59,17 @@ it('shows only the current regular account XP, level, progress and rank, never f
       return { data: { subscription: { unsubscribe: () => undefined } } };
     };
 
+    /** Progress as get_my_account_progress returns it; the level is computed by the server. */
+    const serverProgress = (xp: number) => {
+      let level = 1;
+      let rest = xp;
+      while (rest >= Math.round(100 * level ** 1.5)) { rest -= Math.round(100 * level ** 1.5); level += 1; }
+      return {
+        xp, level, levelXp: rest, levelNeed: Math.round(100 * level ** 1.5), xpToday: 0, xpDayLimit: 10000, xpRunLimit: 1500, games: 1, correct: 1, answers: 1, answerMs: 1000,
+        bestScore: 100, bestCombo: 1, perfectRuns: 0, dailyRuns: 0, dayStreak: 1, bestDayStreak: 1, lastPlayDate: '2026-12-13',
+        dailyDoneToday: false, today: '2026-12-13', countries: [], modes: [], achievements: [],
+      };
+    };
     // Server totals per token; a token can be held back to simulate slow responses.
     const totals: Record<string, number> = { 'token-a': 100, 'token-b': 7 };
     const held = new Map<string, (response: Response) => void>();
@@ -69,11 +80,12 @@ it('shows only the current regular account XP, level, progress and rank, never f
       const url = new URL(input instanceof Request ? input.url : input.toString());
       const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
       const token = (headers.get('authorization') ?? '').replace('Bearer ', '');
-      if (url.pathname !== '/rest/v1/rpc/get_my_verified_run_xp') return Response.json({ message: 'unexpected' }, { status: 500 });
+      if (url.pathname === '/rest/v1/rpc/get_my_run_history') return failing ? Response.json({ message: 'database unavailable' }, { status: 503 }) : Response.json([]);
+      if (url.pathname !== '/rest/v1/rpc/get_my_account_progress') return Response.json({ message: 'unexpected' }, { status: 500 });
       lookups.push({ token, body: init?.body ? JSON.parse(String(init.body)) : null });
       if (failing) return Response.json({ message: 'database unavailable' }, { status: 503 });
       if (hold.has(token)) return new Promise<Response>((resolve) => held.set(token, resolve));
-      return Response.json(totals[token]);
+      return Response.json(serverProgress(totals[token]));
     };
 
     type Node = string | { children?: Node[] | null } | Node[] | null;
@@ -110,7 +122,7 @@ it('shows only the current regular account XP, level, progress and rank, never f
     await switchTo(sessionB);
     assert.doesNotMatch(text(), /Level 2 ·|Noch 283 XP/);
     assert.match(text(), /Konto-XP werden geladen …/);
-    await act(async () => { held.get('token-b')!(Response.json(totals['token-b'])); });
+    await act(async () => { held.get('token-b')!(Response.json(serverProgress(totals['token-b']))); });
     hold.delete('token-b');
     await settle();
     assert.match(text(), /Level 1 · Bronze/);
@@ -121,7 +133,7 @@ it('shows only the current regular account XP, level, progress and rank, never f
     await switchTo(sessionA);
     await switchTo(sessionB);
     totals['token-a'] = 999;
-    await act(async () => { held.get('token-a')!(Response.json(999)); });
+    await act(async () => { held.get('token-a')!(Response.json(serverProgress(999))); });
     hold.delete('token-a');
     await settle();
     assert.match(text(), /Noch 93 XP bis Level 2/);

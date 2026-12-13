@@ -3,14 +3,11 @@ import { it } from 'node:test';
 import { accountLevel, accountProgress, accountXpLabel, isAccountXpConfig } from './accountXp';
 import { RANKS, xpForLevel } from './progress';
 
-it('limits the account XP pilot to regular World rounds on difficulty hard', () => {
-  assert.equal(isAccountXpConfig({ mode: 'world', difficulty: 'hard', includeTerritories: false }), true);
-  assert.equal(isAccountXpConfig({ mode: 'world', difficulty: 'hard', includeTerritories: true }), true);
-  for (const difficulty of ['easy', 'medium', 'expert'] as const) {
-    assert.equal(isAccountXpConfig({ mode: 'world', difficulty, includeTerritories: false }), false, difficulty);
-  }
-  for (const mode of ['continent', 'endless', 'time', 'survival', 'choice', 'hardcore', 'daily'] as const) {
-    assert.equal(isAccountXpConfig({ mode, difficulty: 'hard', includeTerritories: false }), false, mode);
+it('counts every mode and difficulty for the account, but never training rounds', () => {
+  for (const difficulty of ['easy', 'medium', 'hard', 'expert'] as const) {
+    for (const mode of ['world', 'continent', 'endless', 'time', 'survival', 'choice', 'hardcore', 'daily'] as const) {
+      assert.equal(isAccountXpConfig({ mode, difficulty, includeTerritories: false }), true, `${mode}/${difficulty}`);
+    }
   }
   assert.equal(isAccountXpConfig({ mode: 'world', difficulty: 'hard', includeTerritories: false, fixedIsos: ['de'] }), false);
 });

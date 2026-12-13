@@ -2,12 +2,12 @@ import type { GameConfig } from './game';
 import { levelInfo, rankFor } from './progress';
 
 /**
- * Runs that can earn account XP in the pilot: a regular World round on difficulty "hard",
- * played through the server-side run flow. Must stay in line with award_verified_run_xp
- * (supabase/migrations/20261213120000_account_run_xp.sql).
+ * Runs that count for the account: every mode and difficulty played through the server-side
+ * run flow. Training rounds (fixed country lists) stay local and never count. Must stay in line
+ * with award_verified_run_xp (supabase/migrations/20261213150000_account_progress_server.sql).
  */
 export function isAccountXpConfig(config: GameConfig): boolean {
-  return config.mode === 'world' && config.difficulty === 'hard' && !config.fixedIsos && !config.continent;
+  return !config.fixedIsos;
 }
 
 /** Level of an account, derived only from the account's stored total XP. */

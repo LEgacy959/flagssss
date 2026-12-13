@@ -7,12 +7,14 @@ import { FlagThumb } from '../components/FlagImage';
 import { Empty, Progress, StatTile } from '../components/ui';
 import { MODES } from '../lib/game';
 import { useStore } from '../store/StoreContext';
+import { useAccountXp, useProgressProfile } from '../context/AccountXpContext';
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 export default function Stats() {
-  const { store, settings } = useStore();
-  const { profile } = store;
+  const { settings } = useStore();
+  const { profile, source, status } = useProgressProfile();
+  const { refresh } = useAccountXp();
   const en = settings.lang === 'en';
   const tr = (de: string, enText: string) => (en ? enText : de);
   const { totals } = profile;
@@ -65,6 +67,47 @@ export default function Stats() {
     const c = COUNTRY_BY_ISO[iso];
     return en ? c.en : c.de;
   };
+
+  if (source === 'none') {
+    const header = (
+      <div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{tr('Deine Entwicklung', 'Your progress')}</p>
+        <h1 className="h-title">{tr('Statistik', 'Statistics')}</h1>
+      </div>
+    );
+    if (status === 'loading') {
+      return (
+        <div className="space-y-6">
+          {header}
+          <p className="card text-sm text-slate-400" role="status">{tr('Dein Fortschritt wird geladen …', 'Loading your progress …')}</p>
+        </div>
+      );
+    }
+    if (status === 'error') {
+      return (
+        <div className="space-y-6">
+          {header}
+          <Empty
+            icon={<BarChart3 size={48} />}
+            title={tr('Fortschritt nicht verfügbar', 'Progress unavailable')}
+            text={tr('Dein Fortschritt konnte gerade nicht vom Server geladen werden.', 'Your progress could not be loaded from the server.')}
+            action={<button type="button" className="btn-primary" onClick={() => void refresh()}>{tr('Erneut versuchen', 'Try again')}</button>}
+          />
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-6">
+        {header}
+        <Empty
+          icon={<BarChart3 size={48} />}
+          title={tr('Statistiken mit Konto', 'Statistics need an account')}
+          text={tr('XP, Level, Erfolge und Statistiken werden nur für angemeldete Konten auf dem Server gespeichert. Als Gast kannst du alle Modi spielen.', 'XP, levels, achievements and statistics are stored on the server for signed-in accounts only. Guests can play every mode.')}
+          action={<Link to="/auth" className="btn-primary">{tr('Anmelden', 'Sign in')}</Link>}
+        />
+      </div>
+    );
+  }
 
   if (totals.questions === 0 && profile.history.length === 0) {
     return (

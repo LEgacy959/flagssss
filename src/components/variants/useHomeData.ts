@@ -4,6 +4,7 @@ import { GameConfig, ModeId } from '../../lib/game';
 import { todayKey, utcDayKey } from '../../lib/storage';
 import { nextHeroFlags } from '../../lib/heroFlags';
 import { useStore } from '../../store/StoreContext';
+import { useProgressProfile } from '../../context/AccountXpContext';
 
 /**
  * Real, local data for the variant start pages. Same sources and rules as the variant 1 home page
@@ -11,8 +12,8 @@ import { useStore } from '../../store/StoreContext';
  */
 export function useHomeData() {
   const [heroFlags] = useState(nextHeroFlags);
-  const { store, settings } = useStore();
-  const { profile } = store;
+  const { settings } = useStore();
+  const { profile } = useProgressProfile();
   const today = utcDayKey();
 
   const inScope = (iso: string) => {

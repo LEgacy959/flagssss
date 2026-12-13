@@ -5,7 +5,6 @@ import { Avatar } from '../components/Avatar';
 import { AvatarEditor } from '../components/AvatarEditor';
 import { Empty } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { useCloudSync } from '../context/CloudSyncContext';
 import { AVATAR_STYLES, AvatarKey, getMyProfile, getPublicProfile, PublicProfile, updateMyProfile } from '../services/profileService';
 import { GameRun, getLatestLegacyHistory, getMyGameHistory } from '../services/historyService';
 import type { LegacySnapshot } from '../lib/legacySnapshot.ts';
@@ -90,7 +89,6 @@ function AccountSignOut() {
 function ProfileContent() {
   const { userId } = useParams();
   const { user, enabled, loading: authLoading } = useAuth();
-  const cloudSync = useCloudSync();
   const navigate = useNavigate();
   const ownProfile = !userId || userId === user?.id;
   const profileId = userId ?? user?.id;
@@ -161,7 +159,7 @@ function ProfileContent() {
     return () => {
       active = false;
     };
-  }, [authLoading, cloudSync.status, enabled, ownProfile, profileId, user]);
+  }, [authLoading, enabled, ownProfile, profileId, user]);
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -195,7 +193,7 @@ function ProfileContent() {
   }
 
   if (!enabled) {
-    return <Empty icon={<Cloud size={38} />} title="Cloud-Profil nicht verfügbar" text="Online-Funktionen sind noch nicht eingerichtet. Deine lokalen Spielergebnisse bleiben erhalten." action={<Link to="/play" className="btn btn-primary">Als Gast spielen</Link>} />;
+    return <Empty icon={<Cloud size={38} />} title="Cloud-Profil nicht verfügbar" text="Online-Funktionen sind noch nicht eingerichtet. Als Gast kannst du alle Modi spielen, Fortschritt wird ohne Konto aber nicht gespeichert." action={<Link to="/play" className="btn btn-primary">Als Gast spielen</Link>} />;
   }
   if (!user && ownProfile) {
     return <Empty icon={<Cloud size={38} />} title="Melde dich an" text="Mit einem Konto kannst du dein Profil und verifizierte Cloud-Ergebnisse ansehen." action={<Link to="/auth" className="btn btn-primary">Anmelden</Link>} />;
@@ -294,23 +292,6 @@ function ProfileContent() {
             </div>
             <button type="submit" disabled={saving} className="btn btn-primary disabled:opacity-50"><Save size={16} /> {saving ? 'Speichert …' : 'Änderungen speichern'}</button>
           </form>
-        </section>
-      )}
-
-      {ownProfile && (
-        <section className="card border-amber-200/10 p-5 sm:p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            <div className="min-w-0 flex-1">
-              <p className="eyebrow">Lokale Datenübernahme</p>
-              <h2 className="mt-1 font-display text-lg font-semibold text-white">Cloud-Synchronisierung</h2>
-              <p className="mt-1 text-sm leading-6 text-slate-400">{cloudSync.message ?? 'Lokale Statistiken bleiben auf diesem Gerät und können privat in dein Konto übernommen werden.'}</p>
-              {cloudSync.status === 'synced' && cloudSync.historyCount > 0 && <p className="mt-1 text-xs text-slate-500">{cloudSync.historyCount} lokale Runden als nicht verifiziertes Archiv gespeichert.</p>}
-            </div>
-            <button type="button" onClick={() => void cloudSync.retry()} disabled={cloudSync.status === 'syncing'} className="btn btn-secondary shrink-0 disabled:opacity-50">
-              <Cloud size={16} /> {cloudSync.status === 'syncing' ? 'Synchronisiert …' : cloudSync.status === 'failed' ? 'Erneut versuchen' : 'Jetzt synchronisieren'}
-            </button>
-          </div>
-          {cloudSync.status === 'failed' && <p role="alert" className="mt-3 text-xs text-amber-200">Deine lokalen Daten wurden nicht gelöscht. Behebe die Verbindung und starte den Import erneut.</p>}
         </section>
       )}
 

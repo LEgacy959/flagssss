@@ -8,7 +8,22 @@ export interface OnlineRunTicket {
   expiresAt: string;
   config: GameConfig;
   questionCount: number | null;
+  /** Time Attack: remaining time measured from the server-side session start; null for other modes. */
+  endsInMs: number | null;
   question: Question;
+}
+
+/** The server ended the run (no lives left or time is up); the round has to finish. */
+export class OnlineRunOverError extends Error {}
+
+/** Turns a 409 "run-over" answer of run-answer/run-next into an OnlineRunOverError. */
+async function throwIfRunOver(error: unknown): Promise<void> {
+  const response = isRecord(error) ? error.context : undefined;
+  if (!(response instanceof Response) || response.status !== 409) return;
+  const body: unknown = await response.clone().json().catch(() => null);
+  if (isRecord(body) && body.code === 'run-over') {
+    throw new OnlineRunOverError(typeof body.error === 'string' && body.error.length <= 200 ? body.error : 'Die Runde ist beendet.');
+  }
 }
 
 export interface OnlineAnswerResult {
@@ -133,11 +148,19 @@ function parseTicket(value: unknown): OnlineRunTicket {
   else if (typeof value.questionCount === 'number' && Number.isInteger(value.questionCount) && value.questionCount >= 1 && value.questionCount <= 500) {
     questionCount = value.questionCount;
   } else throw new Error('Der Server hat eine ungültige Fragenanzahl zurückgegeben.');
+  let endsInMs: number | null = null;
+  if (value.endsInMs !== undefined && value.endsInMs !== null) {
+    if (typeof value.endsInMs !== 'number' || !Number.isFinite(value.endsInMs) || value.endsInMs < 0 || value.endsInMs > 7_200_000) {
+      throw new Error('Der Server hat eine ungültige Restzeit zurückgegeben.');
+    }
+    endsInMs = value.endsInMs;
+  }
   return {
     sessionId: value.sessionId,
     expiresAt: value.expiresAt,
     config: parseConfig(value.config),
     questionCount,
+    endsInMs,
     question: parseQuestion(value.question),
   };
 }
@@ -152,7 +175,10 @@ export async function startOnlineRun(config: GameConfig, clientRunId: string): P
 export async function submitOnlineAnswer(sessionId: string, index: number, guessType: 'text' | 'choice' | 'skip', guess: string | null): Promise<OnlineAnswerResult> {
   if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
   const { data, error } = await supabase.functions.invoke('run-answer', { body: { sessionId, index, guessType, guess } });
-  if (error) throw error;
+  if (error) {
+    await throwIfRunOver(error);
+    throw error;
+  }
   if (
     !isRecord(data) ||
     !Number.isInteger(data.index) ||
@@ -197,7 +223,10 @@ export async function useOnlineHint(sessionId: string, index: number, maxHints: 
 export async function markOnlineQuestionReady(sessionId: string, index: number): Promise<Question> {
   if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
   const { data, error } = await supabase.functions.invoke('run-next', { body: { sessionId, index } });
-  if (error) throw error;
+  if (error) {
+    await throwIfRunOver(error);
+    throw error;
+  }
   if (!isRecord(data) || data.index !== index || !('question' in data)) {
     throw new Error('Der Server hat die nächste Frage nicht bestätigt.');
   }

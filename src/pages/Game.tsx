@@ -5,10 +5,12 @@ import { Check, Flame, Heart, Home, Lightbulb, LogOut, RotateCcw, SkipForward, T
 import { CONTINENTS, COUNTRIES, COUNTRY_BY_ISO, Country } from '../data/countries';
 import { FlagImage, FlagThumb } from '../components/FlagImage';
 import { Progress } from '../components/ui';
-import { accountProgress, isAccountXpConfig } from '../lib/accountXp';
+import { isAccountXpConfig } from '../lib/accountXp';
+import type { AccountProgress } from '../lib/accountProgress';
+import { ACHIEVEMENTS, rankFor } from '../lib/progress';
 import { features } from '../lib/features';
 import { supabaseConfigured } from '../lib/supabase';
-import { markOnlineQuestionReady, startOnlineRun, submitOnlineAnswer, submitOnlineRun } from '../services/onlineRunService';
+import { markOnlineQuestionReady, OnlineRunOverError, startOnlineRun, submitOnlineAnswer, submitOnlineRun, useOnlineHint as requestOnlineHint } from '../services/onlineRunService';
 import { useAccountXp } from '../context/AccountXpContext';
 import {
   buildFixedQuestions,
@@ -27,7 +29,7 @@ import {
 import { isCorrect, suggest } from '../lib/match';
 import { play } from '../lib/sound';
 import { utcDayKey } from '../lib/storage';
-import { AnswerLog, RunResult, useStore } from '../store/StoreContext';
+import { AnswerLog, useStore } from '../store/StoreContext';
 import { useAuth } from '../context/AuthContext';
 
 type Phase = 'ask' | 'feedback' | 'done';
@@ -44,12 +46,12 @@ interface Feedback {
 type XpStatus =
   | { kind: 'none' }
   | { kind: 'pending' }
-  | { kind: 'awarded'; gained: number; total: number | null }
+  | { kind: 'awarded'; gained: number; progress: AccountProgress | null; levelBefore: number | null; achievements: string[] }
   | { kind: 'not-eligible' }
   | { kind: 'incomplete' }
   | { kind: 'failed'; message: string; retry: boolean };
 
-/** Server-side run of a regular account (pilot: World · Schwer). Frozen at the start of the round. */
+/** Server-side run of a regular account (every mode except training). Frozen at the start of the round. */
 interface OnlineRun {
   userId: string;
   status: 'starting' | 'ready' | 'failed';
@@ -84,14 +86,16 @@ export default function Game() {
 
 function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void }) {
   const navigate = useNavigate();
-  const { settings, recordRun, store } = useStore();
+  const { settings } = useStore();
   const { user, loading: authLoading } = useAuth();
   const accountXp = useAccountXp();
+  // Account progress before the round: personal best and level-up are compared against it.
+  const progressBefore = useRef(accountXp.progress);
   const startingAccount = useRef(!authLoading && user && !user.is_anonymous ? user.id : undefined);
   const rules = useMemo(() => rulesFor(config), [config]);
   const [, force] = useReducer((x: number) => x + 1, 0);
 
-  // Guests, anonymous accounts and other modes play locally and never earn account XP.
+  // Guests, anonymous accounts and training rounds play locally and never earn XP or progress.
   const onlineRef = useRef<OnlineRun | null | undefined>(undefined);
   if (onlineRef.current === undefined) {
     onlineRef.current = features.accountXp && supabaseConfigured && isAccountXpConfig(config) && !authLoading && user && !user.is_anonymous
@@ -121,6 +125,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     bestCombo: 0,
     lives: rules.lives,
     hintsUsed: 0,
+    onlineHints: [] as string[],
     qStart: Date.now(),
     startedAt: Date.now(),
     endAt: rules.timeLimit ? Date.now() + rules.timeLimit * 1000 : 0,
@@ -128,17 +133,23 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     locked: false,
     finished: false,
     feedback: null as Feedback | null,
-    result: null as RunResult | null,
+    newBest: false,
+    /** Why the server ended the round early (no lives left, time is up); shown on the result screen. */
+    runOver: null as string | null,
     xp: { kind: 'none' } as XpStatus,
   });
   if (authLoading || user?.is_anonymous || startingAccount.current !== user?.id) startingAccount.current = undefined;
+  // Progress may still be loading when the round starts: take it over as soon as it arrives.
+  if (!progressBefore.current && accountXp.progress && online && online.userId === user?.id && !g.current.finished) {
+    progressBefore.current = accountXp.progress;
+  }
   if (!online && g.current.question === null) {
     g.current.question = getQuestion(0, 1);
     g.current.qStart = Date.now();
   }
 
-  const latest = useRef({ recordRun, sound: settings.sound, userId: user?.id, refreshAccountXp: accountXp.refresh });
-  latest.current = { recordRun, sound: settings.sound, userId: user?.id, refreshAccountXp: accountXp.refresh };
+  const latest = useRef({ sound: settings.sound, userId: user?.id, refreshAccountXp: accountXp.refresh });
+  latest.current = { sound: settings.sound, userId: user?.id, refreshAccountXp: accountXp.refresh };
   const accountChanged = () => !!online && latest.current.userId !== online.userId;
 
   // Start the server-side run once; the server chooses and stores all questions.
@@ -156,6 +167,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         g.current.question = ticket.question;
         g.current.startedAt = Date.now();
         g.current.qStart = Date.now();
+        // Time Attack runs on the server clock: the window started with the server-side session.
+        if (rules.timeLimit) g.current.endAt = Date.now() + (ticket.endsInMs ?? rules.timeLimit * 1000);
         force();
       })
       .catch(() => {
@@ -164,7 +177,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       });
   }, [config]);
 
-  /** Submits a complete server-side run; XP come only from the server ledger. */
+  /** Submits a server-side run; XP, level and achievements come only from the server. */
   const submitRunXp = () => {
     const s = g.current;
     const run = onlineRef.current;
@@ -175,8 +188,14 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         if (xp === null) {
           s.xp = { kind: 'not-eligible' };
         } else {
-          const total = run.userId === latest.current.userId ? await latest.current.refreshAccountXp() : null;
-          s.xp = { kind: 'awarded', gained: xp, total };
+          const progress = run.userId === latest.current.userId ? await latest.current.refreshAccountXp() : null;
+          const before = progressBefore.current;
+          const achievements = progress
+            ? progress.achievements.filter((a) => a.runId === run.sessionId).map((a) => a.id)
+            : [];
+          if (progress && before) s.newBest = (progress.modes.find((m) => m.key === modeKey(config))?.bestScore ?? 0) > (before.modes.find((m) => m.key === modeKey(config))?.bestScore ?? 0);
+          s.xp = { kind: 'awarded', gained: xp, progress, levelBefore: before?.level ?? null, achievements };
+          if (progress && before && progress.level > before.level) play('levelup', latest.current.sound);
         }
         force();
       })
@@ -205,17 +224,12 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     s.locked = true;
     clearTimer();
     s.phase = 'done';
-    if (s.answers.length > 0) {
-      s.result = latest.current.recordRun({ config, score: s.score, answers: [...s.answers], bestCombo: s.bestCombo });
-      // With account XP, local level-ups are not shown, so they do not play the level-up sound either.
-      play(s.result.leveledUp && !features.accountXp ? 'levelup' : 'gameover', latest.current.sound);
-    } else {
-      play('gameover', latest.current.sound);
-    }
+    // Nothing is stored locally: progress exists only for accounts, on the server.
+    play('gameover', latest.current.sound);
     if (online?.sessionId) {
       if (accountChanged()) {
         s.xp = { kind: 'failed', message: 'Das Konto hat sich während der Runde geändert. Es wurden keine XP gutgeschrieben.', retry: false };
-      } else if (online.total !== null && s.answers.length === online.total) {
+      } else if (online.total !== null ? s.answers.length === online.total : s.answers.length > 0) {
         submitRunXp();
       } else {
         s.xp = { kind: 'incomplete' };
@@ -231,7 +245,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       if (online.pending || !online.sessionId) return;
       clearTimer();
       const nextIndex = s.index + 1;
-      if (online.total !== null && nextIndex >= online.total) {
+      if (shouldFinishRound({ nextIndex, total: online.total, lives: s.lives, timeLimit: rules.timeLimit, endAt: s.endAt, now: Date.now() })) {
         finish();
         return;
       }
@@ -249,6 +263,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
           s.index = nextIndex;
           s.question = question;
           s.hintsUsed = 0;
+          s.onlineHints = [];
           s.feedback = null;
           s.phase = 'ask';
           s.locked = false;
@@ -257,8 +272,13 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
           setHl(-1);
           force();
         })
-        .catch(() => {
+        .catch((error: unknown) => {
           online.pending = false;
+          if (error instanceof OnlineRunOverError) {
+            s.runOver = error.message;
+            finish();
+            return;
+          }
           online.error = 'Die nächste Frage konnte nicht geladen werden. Bitte versuche es erneut.';
           force();
         });
@@ -323,7 +343,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         s.combo = result.combo;
         s.bestCombo = result.bestCombo;
         if (result.correct) play(s.combo > 0 && s.combo % 5 === 0 ? 'combo' : 'correct', latest.current.sound, s.combo);
-        else play('wrong', latest.current.sound);
+        else {
+          // Same lives as on the server: no answer may follow the last lost life.
+          if (Number.isFinite(s.lives)) s.lives -= 1;
+          play('wrong', latest.current.sound);
+        }
         s.answers.push({ iso: country.iso, correct: result.correct, time: result.answerMs / 1000 });
         s.feedback = {
           correct: result.correct,
@@ -337,10 +361,40 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         timeoutRef.current = window.setTimeout(() => nextRef.current(), result.correct ? 900 : 2000);
         force();
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         run.pending = false;
+        if (error instanceof OnlineRunOverError) {
+          if (s.finished) return;
+          s.runOver = error.message;
+          finish();
+          return;
+        }
         s.locked = false;
         run.error = 'Die Antwort konnte nicht übermittelt werden. Bitte versuche es erneut.';
+        force();
+      });
+  };
+
+  /** Server-side hint: the server counts used hints and returns the hint text. */
+  const requestHint = (run: OnlineRun) => {
+    const s = g.current;
+    if (!run.sessionId || run.pending || s.phase !== 'ask' || s.finished || s.hintsUsed >= rules.hints) return;
+    run.pending = true;
+    run.error = null;
+    force();
+    const index = s.index;
+    requestOnlineHint(run.sessionId, index, rules.hints)
+      .then((result) => {
+        run.pending = false;
+        if (s.finished || s.index !== index) return;
+        s.hintsUsed = Math.min(rules.hints, result.hintCount);
+        s.onlineHints = [...s.onlineHints, settings.lang === 'de' ? result.hint.de : result.hint.en];
+        play('click', latest.current.sound);
+        force();
+      })
+      .catch(() => {
+        run.pending = false;
+        run.error = 'Der Hinweis konnte nicht geladen werden. Bitte versuche es erneut.';
         force();
       });
   };
@@ -497,14 +551,15 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const accuracy = s.answers.length ? Math.round((correctCount / s.answers.length) * 100) : 0;
   const elapsed = Math.max(0, Math.round((Date.now() - g.current.startedAt) / 1000));
   const durationLabel = `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}`;
-  const personalBest = Math.max(store.profile.bests[modeKey(config)] ?? 0, s.score);
-  const hintLines: string[] = [];
-  if (s.hintsUsed >= 1) {
+  const bestBefore = progressBefore.current?.modes.find((m) => m.key === modeKey(config))?.bestScore;
+  const personalBest = online && bestBefore !== undefined ? Math.max(bestBefore, s.score) : online && progressBefore.current ? s.score : null;
+  const hintLines: string[] = online ? s.onlineHints : [];
+  if (!online && s.hintsUsed >= 1) {
     const c = CONTINENTS.find((x) => x.id === country.continent);
     hintLines.push(`Kontinent: ${settings.lang === 'de' ? c?.de : c?.en}`);
   }
-  if (s.hintsUsed >= 2) hintLines.push(`Anfangsbuchstabe: ${name[0]} · ${name.length} Zeichen`);
-  if (s.hintsUsed >= 3) hintLines.push(`Name: ${name.slice(0, Math.ceil(name.length / 2))}…`);
+  if (!online && s.hintsUsed >= 2) hintLines.push(`Anfangsbuchstabe: ${name[0]} · ${name.length} Zeichen`);
+  if (!online && s.hintsUsed >= 3) hintLines.push(`Name: ${name.slice(0, Math.ceil(name.length / 2))}…`);
 
   const remaining = rules.timeLimit !== null ? Math.max(0, Math.ceil((s.endAt - Date.now()) / 1000)) : null;
   const perQ =
@@ -533,7 +588,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
           <div className="mt-0.5 text-xs text-slate-400">
             {total ? `Frage ${Math.min(s.index + 1, total)} / ${total}` : `Frage ${s.index + 1}`}
             {rules.levels && ` · Spielstufe ${1 + Math.floor(s.answers.length / 4)}`}
-            {online && ' · Gewertet für Konto-XP'}
+            {online && ' · Gewertet für dein Konto'}
           </div>
         </div>
         <button onClick={quit} className="btn-ghost shrink-0 text-sm" aria-label="Spiel beenden">
@@ -684,8 +739,12 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
               <div className="mt-3 flex flex-wrap justify-between gap-2">
                 <button
                   className="btn-ghost text-sm"
-                  disabled={hintsLeft <= 0 || !!online}
+                  disabled={hintsLeft <= 0 || !!online?.pending}
                   onClick={() => {
+                    if (online) {
+                      requestHint(online);
+                      return;
+                    }
                     if (g.current.hintsUsed < rules.hints) {
                       g.current.hintsUsed += 1;
                       play('click', settings.sound);
@@ -733,7 +792,12 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
               <div className="mt-1 font-display text-5xl font-semibold tabular-nums tracking-tight text-white sm:text-6xl">{s.score.toLocaleString('de-DE')}</div>
               <div className="text-sm text-slate-400">Punkte</div>
             </div>
-            {s.result?.newBest && (
+            {s.runOver && (
+              <div className="mt-3 rounded-xl border border-rose-300/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-100" role="status">
+                {s.runOver} Gewertet werden die Antworten bis dahin.
+              </div>
+            )}
+            {s.newBest && (
               <div className="mt-3 rounded-xl border border-amber-200/15 bg-amber-200/[0.05] px-4 py-3 text-sm font-semibold text-amber-100" role="status">
                 🏆 Neue persönliche Bestleistung
               </div>
@@ -760,29 +824,20 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                 <div className="text-xs text-slate-400">Spieldauer</div>
               </div>
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
-                <div className="font-display text-xl font-semibold tabular-nums text-white">{personalBest.toLocaleString('de-DE')}</div>
+                <div className="font-display text-xl font-semibold tabular-nums text-white">{personalBest === null ? '–' : personalBest.toLocaleString('de-DE')}</div>
                 <div className="text-xs text-slate-400">Persönliche Bestleistung</div>
               </div>
             </div>
-            {s.result && (
+            {s.answers.length > 0 && (
               <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-sm text-slate-300">
-                {features.accountXp ? (
-                  <RoundXp
-                    xp={s.xp}
-                    online={!!online}
-                    hint={user && !user.is_anonymous
-                      ? 'Konto-XP gibt es derzeit nur für vollständige Runden in World · Schwer.'
-                      : 'Konto-XP gibt es nur mit einem angemeldeten Konto.'}
-                    onRetry={submitRunXp}
-                  />
-                ) : (
-                  <div className="font-semibold text-indigo-100">+{s.result.xp} XP{s.result.leveledUp && ` · Level ${s.result.level} erreicht! 🎉`}</div>
-                )}
-                {s.result.newAchievements.map((a) => (
-                  <div key={a.id} className="mt-1 text-amber-200">
-                    🏅 {a.name}
-                  </div>
-                ))}
+                <RoundXp
+                  xp={s.xp}
+                  online={!!online}
+                  hint={user && !user.is_anonymous
+                    ? 'Trainingsrunden werden nicht gewertet.'
+                    : 'XP, Level, Erfolge und Statistiken gibt es nur mit einem angemeldeten Konto.'}
+                  onRetry={submitRunXp}
+                />
               </div>
             )}
             {s.answers.some((a) => !a.correct) && (
@@ -839,18 +894,32 @@ function RoundXp({ xp, online, hint, onRetry }: { xp: XpStatus; online: boolean;
       </div>
     );
   }
-  const level = xp.total === null ? null : accountProgress(xp.total);
+  const progress = xp.progress;
+  const rank = progress ? rankFor(progress.level) : null;
   return (
     <div role="status">
       <div className="font-display text-lg font-semibold text-indigo-100">+{xp.gained.toLocaleString('de-DE')} Konto-XP</div>
-      {level ? (
+      {progress && xp.levelBefore !== null && progress.level > xp.levelBefore && (
+        <div className="mt-1 font-semibold text-amber-100">Level {progress.level} erreicht! 🎉</div>
+      )}
+      {progress && progress.xpToday >= progress.xpDayLimit ? (
+        <div className="mt-1 text-xs text-slate-400">
+          Tageslimit von {progress.xpDayLimit.toLocaleString('de-DE')} XP erreicht. Ab 00:00 Uhr UTC gibt es wieder XP.
+        </div>
+      ) : progress && xp.gained >= progress.xpRunLimit ? (
+        <div className="mt-1 text-xs text-slate-400">Höchstwert von {progress.xpRunLimit.toLocaleString('de-DE')} XP pro Runde erreicht.</div>
+      ) : null}
+      {xp.achievements.map((id) => (
+        <div key={id} className="mt-1 text-amber-200">🏅 {ACHIEVEMENTS.find((a) => a.id === id)?.name ?? id}</div>
+      ))}
+      {progress && rank ? (
         <div className="mt-2 space-y-1.5 text-left">
           <div className="text-xs text-slate-400">
-            Level {level.level} · <span style={{ color: level.rank.color }}>{level.rank.name}</span>
+            Level {progress.level} · <span style={{ color: rank.color }}>{rank.name}</span>
           </div>
-          <Progress value={level.pct} />
+          <Progress value={progress.levelXp / progress.levelNeed} />
           <div className="text-xs text-slate-500">
-            Noch {level.remaining.toLocaleString('de-DE')} XP bis Level {level.level + 1}
+            Noch {(progress.levelNeed - progress.levelXp).toLocaleString('de-DE')} XP bis Level {progress.level + 1}
           </div>
         </div>
       ) : (
