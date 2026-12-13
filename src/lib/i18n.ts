@@ -1,7 +1,7 @@
 /** Zentrale UI-Texte. Weitere Sprachen: Dictionary ergänzen und in `dictionaries` registrieren. */
 const de = {
-  appName: 'FLAGORA',
-  tagline: 'Erkenne jede Flagge der Welt.',
+  appName: 'Flagmania',
+  tagline: 'Know the world. Guess the flag.',
   playNow: 'Jetzt spielen',
   nav_home: 'Start',
   nav_play: 'Spielen',

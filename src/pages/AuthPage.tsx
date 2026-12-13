@@ -85,7 +85,7 @@ export default function AuthPage() {
         <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-sky-200/10 bg-sky-200/[0.07] text-sky-200">
           <ShieldCheck size={26} />
         </div>
-        <p className="eyebrow">Dein FLAGORA-Konto</p>
+        <p className="eyebrow">Dein Flagmania-Konto</p>
         <h1 className="mt-3 max-w-lg font-display text-4xl font-semibold tracking-tight text-white xl:text-5xl">Dein Fortschritt. Überall dabei.</h1>
         <p className="mt-5 max-w-lg text-base leading-7 text-slate-400">Synchronisiere dein Profil und verifizierte Spielergebnisse geräteübergreifend. Gastspiele und lokale Statistiken bleiben weiterhin verfügbar.</p>
       </section>
@@ -99,7 +99,7 @@ export default function AuthPage() {
           <div className="space-y-4">
             <p className="eyebrow">Online-Konto</p>
             <h1 className="font-display text-2xl font-semibold text-white">Noch nicht eingerichtet</h1>
-            <p className="text-sm leading-6 text-slate-400">FLAGORA läuft weiterhin lokal. Für Konten und Cloud-Funktionen müssen <code className="text-sky-200">VITE_SUPABASE_URL</code> und <code className="text-sky-200">VITE_SUPABASE_ANON_KEY</code> konfiguriert werden.</p>
+            <p className="text-sm leading-6 text-slate-400">Flagmania läuft weiterhin lokal. Für Konten und Cloud-Funktionen müssen <code className="text-sky-200">VITE_SUPABASE_URL</code> und <code className="text-sky-200">VITE_SUPABASE_ANON_KEY</code> konfiguriert werden.</p>
             <Link to="/play" className="btn btn-primary w-full">Als Gast spielen</Link>
           </div>
         ) : loading ? (
@@ -133,7 +133,7 @@ export default function AuthPage() {
           </div>
         ) : (
           <>
-            <p className="eyebrow">FLAGORA online</p>
+            <p className="eyebrow">Flagmania online</p>
             <h1 className="mt-2 font-display text-2xl font-semibold text-white">{title}</h1>
             <p className="mt-2 text-sm leading-6 text-slate-400">
               {mode === 'signup' ? 'Erstelle dein Konto und bestätige anschließend deine E-Mail-Adresse.' : mode === 'forgot' ? 'Wir senden dir einen sicheren Link an deine E-Mail-Adresse.' : mode === 'reset' ? 'Lege ein neues Passwort für dein Konto fest.' : 'Melde dich an, um dein Profil und deine Cloud-Ergebnisse zu öffnen.'}

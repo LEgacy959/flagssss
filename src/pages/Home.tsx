@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -19,6 +20,7 @@ import { COUNTRIES, COUNTRY_BY_ISO } from '../data/countries';
 import { GameConfig, MODES } from '../lib/game';
 import { levelInfo, rankFor } from '../lib/progress';
 import { utcDayKey } from '../lib/storage';
+import { nextHeroFlags } from '../lib/heroFlags';
 import { features } from '../lib/features';
 import { useAuth } from '../context/AuthContext';
 import { useAccountXp } from '../context/AccountXpContext';
@@ -41,6 +43,8 @@ function formatDate(value: string) {
 }
 
 export default function Home() {
+  // A new set of three different flags on every visit of the home page (mount) and on every reload.
+  const [heroFlags] = useState(nextHeroFlags);
   const { store, settings } = useStore();
   const { user } = useAuth();
   const accountXp = useAccountXp();
@@ -80,7 +84,7 @@ export default function Home() {
       >
         <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_78%_10%,rgba(129,140,248,0.13),transparent_42%),radial-gradient(ellipse_at_0%_100%,rgba(56,111,130,0.08),transparent_42%)]" />
         <div className="absolute -right-10 top-4 -z-10 hidden rotate-6 gap-3 opacity-25 lg:flex" aria-hidden="true">
-          {['jp', 'br', 'za'].map((iso, i) => (
+          {heroFlags.map((iso, i) => (
           <div key={iso} className={`animate-float rounded-xl border border-white/10 bg-black/20 p-2 ${i === 1 ? 'mt-16' : ''} ${i === 0 ? '-rotate-6' : i === 2 ? 'rotate-6' : ''}`}>
               <FlagThumb iso={iso} className="h-20" />
             </div>
@@ -89,7 +93,7 @@ export default function Home() {
 
         <div className="max-w-2xl">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-200/15 bg-indigo-200/[0.06] px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-indigo-100">
-            <Sparkles size={14} /> Dein persönlicher Weltatlas
+            <Sparkles size={14} /> Know the world. Guess the flag.
           </div>
           <h1 className="font-display text-4xl font-semibold leading-[1.08] tracking-tight text-white sm:text-6xl">
             Hallo, {profile.name}

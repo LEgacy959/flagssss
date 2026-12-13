@@ -1,8 +1,9 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { BarChart3, BookOpen, Cloud, Flag, Home, LogIn, Play, Settings, Trophy, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Cloud, Home, LogIn, Play, Settings, Trophy, Users } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
 import { levelInfo, rankFor } from '../lib/progress';
 import { Progress } from './ui';
+import { BrandMark } from './BrandMark';
 import { useAuth } from '../context/AuthContext';
 import { DuelNotificationPopup, useDuelNotifications } from './DuelNotifications';
 import { useAccountXp } from '../context/AccountXpContext';
@@ -21,11 +22,11 @@ const links = [
 
 export function Logo() {
   return (
-    <Link to="/" className="group flex shrink-0 items-center gap-2.5" aria-label="FLAGORA Startseite">
-      <span className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-300 text-ink-950 shadow-lg shadow-indigo-950/30 transition-transform duration-200 group-hover:-rotate-6">
-        <Flag size={17} strokeWidth={2.5} />
+    <Link to="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Flagmania Startseite">
+      <BrandMark className="h-9 w-9 shadow-lg shadow-indigo-950/30 transition-transform duration-200 group-hover:-rotate-6" />
+      <span className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
+        Flag<span className="bg-gradient-to-r from-neon-violet to-neon-cyan bg-clip-text text-transparent">mania</span>
       </span>
-      <span className="font-display text-lg font-bold tracking-[0.16em] text-white sm:text-xl">FLAGORA</span>
     </Link>
   );
 }
@@ -93,7 +94,7 @@ export function Layout() {
       <DuelNotificationPopup notifications={notifications} />
 
       <footer className="hidden border-t border-white/5 py-6 text-center text-xs text-slate-500 xl:block">
-        FLAGORA · Flaggen von flagcdn.com · Daten lokal in deinem Browser gespeichert
+        Flagmania · Know the world. Guess the flag. · Flaggen von flagcdn.com
       </footer>
 
       <nav aria-label="Mobile Navigation" className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] xl:hidden">

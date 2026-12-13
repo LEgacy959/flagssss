@@ -1,6 +1,6 @@
-# FLAGORA
+# Flagmania
 
-FLAGORA is a React and Vite country flag quiz.
+Flagmania (formerly FLAGORA) is a React and Vite country flag quiz. Slogan: "Know the world. Guess the flag."
 
 ## Prerequisites
 
