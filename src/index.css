@@ -157,7 +157,7 @@ a {
   }
 }
 
-/* ---------- UI variant 2 "Atlas": calm, editorial dashboard (dev/preview only) ---------- */
+/* ---------- UI variant 2 "Atlas": calm, editorial dashboard ---------- */
 [data-ui='2'] {
   --ink-950: 6 15 17;
   --ink-900: 10 23 26;
@@ -229,7 +229,7 @@ a {
   @apply rounded-lg focus:border-teal-300/60 focus:ring-teal-300/10;
 }
 
-/* ---------- UI variant 3 "Arena": bold game launcher (dev/preview only) ---------- */
+/* ---------- UI variant 3 "Arena": bold game launcher ---------- */
 [data-ui='3'] {
   --ink-950: 13 8 24;
   --ink-900: 21 13 38;

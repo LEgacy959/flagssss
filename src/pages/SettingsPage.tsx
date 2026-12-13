@@ -117,7 +117,7 @@ export default function SettingsPage() {
               </button>
             ))}
           </div>
-          <p className="text-xs text-slate-400">Nur in Entwicklung und Vorschau verfügbar. Alle Varianten nutzen dieselben Daten und dieselbe Spiellogik; der Wechsel gilt sofort.</p>
+          <p className="text-xs text-slate-400">Standard ist Classic. Alle Designs nutzen dieselben Daten und dieselbe Spiellogik; der Wechsel gilt sofort und wird auf diesem Gerät gespeichert.</p>
         </Section>
       )}
 

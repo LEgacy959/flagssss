@@ -52,7 +52,7 @@ describe('UI variants', () => {
     for (const undo of restore.reverse()) undo();
   });
 
-  async function renderApp(options: { enabled: boolean; path?: string }) {
+  async function renderApp(options: { enabled?: boolean; path?: string }) {
     const [{ default: App }, { StoreProvider }, { AuthProvider }, { CloudSyncProvider }, { AccountXpProvider }, { UiVariantProvider }, router] = await Promise.all([
       vite.ssrLoadModule('/src/App.tsx'),
       vite.ssrLoadModule('/src/store/StoreContext.tsx'),
@@ -72,7 +72,7 @@ describe('UI variants', () => {
             createElement(AuthProvider, null,
               createElement(CloudSyncProvider, null,
                 createElement(AccountXpProvider, null,
-                  createElement(UiVariantProvider, { enabled: options.enabled }, createElement(App))))))),
+                  createElement(UiVariantProvider, options.enabled === undefined ? null : { enabled: options.enabled }, createElement(App))))))),
       );
     });
     return renderer!;
@@ -128,7 +128,25 @@ describe('UI variants', () => {
     }
   });
 
-  it('hides the design settings in builds without variants', async () => {
+  it('defaults to Classic and offers the design choice in the app as shipped', async () => {
+    storage.removeItem('flagmania:ui-variant');
+    const renderer = await renderApp({ path: '/' });
+    try {
+      await waitFor(renderer, HOME_MARKERS[1]);
+      assert.equal(attributes.get('data-ui'), '1');
+    } finally {
+      act(() => renderer.unmount());
+    }
+    const settings = await renderApp({ path: '/settings' });
+    try {
+      await waitFor(settings, 'Standard ist Classic');
+      assert.equal(settings.root.findAll((node) => node.props['aria-label'] === 'UI-Variante').length, 1);
+    } finally {
+      act(() => settings.unmount());
+    }
+  });
+
+  it('hides the design settings when variants are disabled', async () => {
     const renderer = await renderApp({ enabled: false, path: '/settings' });
     try {
       await waitFor(renderer, 'Lokale Daten');
@@ -138,7 +156,7 @@ describe('UI variants', () => {
     }
   });
 
-  it('keeps disabled builds on variant 1 regardless of the stored choice', async () => {
+  it('stays on Classic when variants are disabled, regardless of the stored choice', async () => {
     storage.setItem('flagmania:ui-variant', '3');
     const renderer = await renderApp({ enabled: false });
     try {
