@@ -142,6 +142,32 @@ export interface Database {
         Args: Record<string, never>;
         Returns: number;
       };
+      get_my_account_progress: {
+        Args: Record<string, never>;
+        Returns: Json;
+      };
+      get_my_run_history: {
+        Args: { p_limit: number; p_before: string | null };
+        Returns: {
+          run_id: string;
+          mode: string;
+          continent: string | null;
+          difficulty: string;
+          score: number;
+          correct: number;
+          total_questions: number;
+          best_combo: number;
+          duration_ms: number;
+          avg_answer_ms: number;
+          daily_date: string | null;
+          submitted_at: string;
+          xp: number;
+        }[];
+      };
+      account_level_info: {
+        Args: { p_xp: number };
+        Returns: { level: number; level_xp: number; level_need: number }[];
+      };
       get_verified_run_xp: {
         Args: { p_run_id: string; p_user_id: string };
         Returns: number | null;
