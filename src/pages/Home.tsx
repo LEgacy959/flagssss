@@ -278,8 +278,8 @@ export default function Home() {
         <section aria-labelledby="leaderboard-title">
           <div className="mb-4 flex items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">Lokal gespeichert</p>
-              <h2 id="leaderboard-title" className="mt-1 font-display text-2xl font-bold text-white">Deine Bestenliste</h2>
+              <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-300">Auf diesem Gerät</p>
+              <h2 id="leaderboard-title" className="mt-1 font-display text-2xl font-bold text-white">Deine besten Runden</h2>
             </div>
             <Link to="/ranking" className="inline-flex items-center gap-1 text-sm text-slate-400 transition hover:text-white">Rangliste <ArrowRight size={15} /></Link>
           </div>
@@ -304,10 +304,10 @@ export default function Home() {
                   </div>
                 ))}
               </div>
-              <p className="mt-2 border-t border-white/5 px-2 pt-3 text-xs text-slate-500">Diese Rangliste enthält ausschließlich deine auf diesem Gerät gespeicherten Runden.</p>
+              <p className="mt-2 border-t border-white/5 px-2 pt-3 text-xs text-slate-500">Deine persönlichen Bestwerte auf diesem Gerät. Sie fließen nicht in die Cloud-Rangliste ein.</p>
             </div>
           ) : (
-            <Empty icon={<Trophy size={28} />} title="Deine Bestenliste wartet" text="Sobald du gespielt hast, findest du hier deine höchsten Rundenergebnisse – nur aus deinem lokalen Profil." action={<Link to="/play" className="btn-ghost mt-2">Jetzt loslegen <ArrowRight size={16} /></Link>} />
+            <Empty icon={<Trophy size={28} />} title="Noch keine besten Runden" text="Sobald du gespielt hast, findest du hier deine höchsten Rundenergebnisse auf diesem Gerät." action={<Link to="/play" className="btn-ghost mt-2">Jetzt loslegen <ArrowRight size={16} /></Link>} />
           )}
         </section>
       </div>

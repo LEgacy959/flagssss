@@ -1,10 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Crown, Medal, Trophy } from 'lucide-react';
+import { AlertTriangle, CloudOff, Crown, LogIn, Medal, RotateCcw, Trophy } from 'lucide-react';
 import { CONTINENTS, Continent } from '../data/countries';
-import { RunRecord, utcDayKey } from '../lib/storage';
+import { utcDayKey } from '../lib/storage';
+import { supabaseConfigured } from '../lib/supabase';
+import { Avatar } from '../components/Avatar';
 import { Empty } from '../components/ui';
-import { useStore } from '../store/StoreContext';
+import { useAuth } from '../context/AuthContext';
+import {
+  getLeaderboardPage,
+  getMyLeaderboardRank,
+  LEADERBOARD_PAGE_SIZE,
+  LeaderboardRow,
+  LeaderboardScope,
+  PlayerRank,
+  utcWeekKey,
+} from '../services/leaderboardService';
 
 type Tab = 'daily' | 'weekly' | 'all' | 'continent';
 
@@ -15,65 +26,198 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'continent', label: 'Kontinent' },
 ];
 
-interface Row {
-  player: string;
-  best: number;
-  total: number;
-  runs: number;
-  accuracy: number;
+const REQUEST_TIMEOUT_MS = 10_000;
+
+function partition(tab: Tab, continent: Continent): { scope: LeaderboardScope; key: string } {
+  if (tab === 'daily') return { scope: 'daily', key: utcDayKey() };
+  if (tab === 'weekly') return { scope: 'weekly', key: utcWeekKey() };
+  if (tab === 'continent') return { scope: 'continent', key: continent };
+  return { scope: 'overall', key: '' };
 }
 
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
-
-function aggregate(records: RunRecord[]): Row[] {
-  const map = new Map<string, { best: number; total: number; runs: number; correct: number; wrong: number }>();
-  for (const r of records) {
-    const e = map.get(r.player) ?? { best: 0, total: 0, runs: 0, correct: 0, wrong: 0 };
-    e.best = Math.max(e.best, r.score);
-    e.total += r.score;
-    e.runs++;
-    e.correct += r.correct;
-    e.wrong += r.wrong;
-    map.set(r.player, e);
-  }
-  return [...map.entries()]
-    .map(([player, e]) => ({
-      player,
-      best: e.best,
-      total: e.total,
-      runs: e.runs,
-      accuracy: e.correct + e.wrong ? e.correct / (e.correct + e.wrong) : 0,
-    }))
-    .sort((a, b) => b.best - a.best || b.total - a.total);
+/** Aborts the controller after the timeout; returns a cleanup that clears the timer. */
+function withTimeout(controller: AbortController) {
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  return () => clearTimeout(timer);
 }
+
+type Status = 'loading' | 'ready' | 'error';
 
 export default function Ranking() {
-  const { store } = useStore();
-  const { profile } = store;
+  const { user, loading: authLoading } = useAuth();
   const [tab, setTab] = useState<Tab>('all');
   const [continent, setContinent] = useState<Continent>('EU');
+  const [reload, setReload] = useState(0);
+  const [status, setStatus] = useState<Status>('loading');
+  const [rows, setRows] = useState<LeaderboardRow[]>([]);
+  const [myRank, setMyRank] = useState<PlayerRank | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const moreController = useRef<AbortController | null>(null);
 
-  const rows = useMemo(() => {
-    const now = Date.now();
-    const today = utcDayKey();
-    const filtered = profile.history.filter((r) => {
-      const d = new Date(r.date);
-      if (Number.isNaN(d.getTime())) return false;
-      if (tab === 'daily') return r.mode === 'daily' && (r.daily ?? r.date.slice(0, 10)) === today;
-      if (tab === 'weekly') return d.getTime() <= now && now - d.getTime() <= WEEK_MS;
-      if (tab === 'continent') return r.continent === continent;
-      return true;
-    });
-    return aggregate(filtered);
-  }, [profile.history, tab, continent]);
+  const regularUserId = user && !user.is_anonymous ? user.id : null;
+  const { scope, key } = partition(tab, continent);
+  // Identifies the visible request; responses for any other account or partition are ignored.
+  const requestKey = `${regularUserId ?? ''}|${scope}|${key}|${reload}`;
+  const currentKey = useRef(requestKey);
+  currentKey.current = requestKey;
+
+  useEffect(() => {
+    moreController.current?.abort();
+    setRows([]);
+    setMyRank(null);
+    setHasMore(false);
+    setMoreError(false);
+    setLoadingMore(false);
+    if (!supabaseConfigured || authLoading || !regularUserId) return;
+    setStatus('loading');
+    const controller = new AbortController();
+    const clear = withTimeout(controller);
+    const requested = requestKey;
+    Promise.all([
+      getLeaderboardPage(regularUserId, scope, key, 0, controller.signal),
+      getMyLeaderboardRank(regularUserId, scope, key, controller.signal),
+    ])
+      .then(([page, mine]) => {
+        if (currentKey.current !== requested) return;
+        setRows(page);
+        setMyRank(mine);
+        setHasMore(page.length === LEADERBOARD_PAGE_SIZE);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (currentKey.current === requested) setStatus('error');
+      })
+      .finally(clear);
+    return () => {
+      clear();
+      controller.abort();
+    };
+    // requestKey covers regularUserId, scope, key and reload.
+  }, [requestKey, authLoading]);
+
+  useEffect(() => () => moreController.current?.abort(), []);
+
+  const loadMore = () => {
+    if (!regularUserId || loadingMore) return;
+    const controller = new AbortController();
+    moreController.current = controller;
+    const clear = withTimeout(controller);
+    const requested = requestKey;
+    setLoadingMore(true);
+    setMoreError(false);
+    getLeaderboardPage(regularUserId, scope, key, rows.length, controller.signal)
+      .then((page) => {
+        if (currentKey.current !== requested) return;
+        setRows((previous) => [...previous, ...page.filter((row) => !previous.some((item) => item.user_id === row.user_id))]);
+        setHasMore(page.length === LEADERBOARD_PAGE_SIZE);
+      })
+      .catch(() => {
+        if (currentKey.current === requested) setMoreError(true);
+      })
+      .finally(() => {
+        clear();
+        if (currentKey.current === requested) setLoadingMore(false);
+      });
+  };
+
+  const byTotal = scope === 'overall' || scope === 'weekly';
+
+  let content;
+  if (!supabaseConfigured) {
+    content = (
+      <Empty
+        icon={<CloudOff size={40} />}
+        title="Rangliste nicht verfügbar"
+        text="Die Rangliste wird ausschließlich vom Server geladen und ist ohne Online-Verbindung nicht verfügbar."
+      />
+    );
+  } else if (authLoading || (regularUserId && status === 'loading')) {
+    content = (
+      <div className="space-y-2" role="status" aria-label="Rangliste wird geladen">
+        {Array.from({ length: 5 }, (_, index) => (
+          <div key={index} className="card h-[72px] animate-pulse bg-white/[0.03]" />
+        ))}
+        <span className="sr-only">Rangliste wird geladen …</span>
+      </div>
+    );
+  } else if (!regularUserId) {
+    content = (
+      <Empty
+        icon={<LogIn size={40} />}
+        title="Anmelden, um die Rangliste zu sehen"
+        text="Die Rangliste zeigt nur serverseitig geprüfte Runden von Konten. Gäste spielen weiterhin lokal, erscheinen aber nicht in der Rangliste."
+        action={<Link to="/auth" className="btn btn-primary">Anmelden</Link>}
+      />
+    );
+  } else if (status === 'error') {
+    content = (
+      <div className="card flex flex-col items-center gap-3 py-10 text-center" role="alert">
+        <AlertTriangle size={36} className="text-amber-300" />
+        <div className="font-semibold text-white">Die Rangliste konnte nicht geladen werden.</div>
+        <p className="max-w-md text-sm text-slate-400">Bitte prüfe deine Verbindung. Lokale Ergebnisse werden hier bewusst nicht angezeigt.</p>
+        <button type="button" className="btn btn-ghost" onClick={() => setReload((value) => value + 1)}>
+          <RotateCcw size={16} /> Erneut versuchen
+        </button>
+      </div>
+    );
+  } else if (rows.length === 0) {
+    content = (
+      <Empty
+        icon={<Trophy size={40} />}
+        title="Noch keine gewerteten Ergebnisse"
+        text="In dieser Kategorie gibt es noch keine serverseitig geprüften Runden."
+        action={<Link to="/play" className="btn btn-primary">Jetzt spielen</Link>}
+      />
+    );
+  } else {
+    content = (
+      <>
+        <ol className="space-y-2" aria-label="Cloud-Rangliste">
+          {rows.map((row) => (
+            <li key={row.user_id} className={`card card-interactive flex items-center gap-3 sm:gap-4 ${row.is_me ? 'border-sky-200/20 bg-sky-100/[0.025]' : ''}`}>
+              <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.06] font-display font-bold ${
+                row.rank === 1 ? 'bg-amber-100/[0.06] text-amber-100' : 'bg-white/[0.03] text-slate-300'
+              }`}>
+                {row.rank === 1 ? <Crown size={20} className="text-amber-300" aria-label="Platz 1" /> : row.rank <= 3 ? <Medal size={20} className="text-slate-300" aria-label={`Platz ${row.rank}`} /> : row.rank}
+              </div>
+              <Avatar username={row.username} avatarKey={row.avatar_key} avatarPath={row.avatar_path} size="sm" />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-semibold text-white">
+                  {row.username} {row.is_me && <span className="text-xs text-sky-200">(Du)</span>}
+                </div>
+                <div className="text-xs text-slate-400">
+                  {row.games_played} {row.games_played === 1 ? 'Runde' : 'Runden'} · {Math.round(row.accuracy * 100)} % richtig
+                  {byTotal ? ` · Bestwert ${row.best_score.toLocaleString('de-DE')}` : ` · Σ ${row.total_points.toLocaleString('de-DE')}`}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="font-display text-xl font-bold text-white">{(byTotal ? row.total_points : row.best_score).toLocaleString('de-DE')}</div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-500">{byTotal ? 'Punkte' : 'Bestwert'}</div>
+              </div>
+            </li>
+          ))}
+        </ol>
+        {(hasMore || moreError) && (
+          <div className="flex flex-col items-center gap-2">
+            {moreError && <p className="text-sm text-amber-200" role="alert">Weitere Einträge konnten nicht geladen werden.</p>}
+            <button type="button" className="btn btn-ghost" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? 'Wird geladen …' : moreError ? 'Erneut versuchen' : 'Mehr laden'}
+            </button>
+          </div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <header>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Deine Ergebnisse</p>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Cloud-Rangliste</p>
         <h1 className="h-title">Bestenliste</h1>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
-          Nur lokal: Es werden ausschließlich Runden aus dem Verlauf dieses Geräts gezählt (die letzten {profile.history.length} gespeicherten, maximal 300).
+          Es zählen ausschließlich vom Server geprüfte Runden angemeldeter Konten. Lokale Ergebnisse und Gastrunden werden nicht berücksichtigt.
         </p>
       </header>
 
@@ -103,45 +247,16 @@ export default function Ranking() {
         </div>
       )}
 
-      {rows.length === 0 ? (
-        <Empty
-          icon={<Trophy size={40} />}
-          title="Noch keine Einträge"
-          text="Spiele eine Runde, damit dein Ergebnis hier erscheint. Es werden keine erfundenen Spieler angezeigt."
-          action={
-            <Link to="/play" className="btn btn-primary">
-              Jetzt spielen
-            </Link>
-          }
-        />
-      ) : (
-        <ol className="space-y-2" aria-label="Lokale Rangliste">
-          {rows.map((r, i) => {
-            const me = r.player === profile.name;
-            return (
-              <li key={r.player} className={`card card-interactive flex items-center gap-3 sm:gap-4 ${me ? 'border-sky-200/20 bg-sky-100/[0.025]' : ''}`}>
-                <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.06] font-display font-bold ${
-                  i === 0 ? 'bg-amber-100/[0.06] text-amber-100' : 'bg-white/[0.03] text-slate-300'
-                }`}>
-                  {i === 0 ? <Crown size={20} className="text-amber-300" /> : i < 3 ? <Medal size={20} className="text-slate-300" /> : i + 1}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-semibold text-white">
-                    {r.player} {me && <span className="text-xs text-sky-200">(Du)</span>}
-                  </div>
-                  <div className="text-xs text-slate-400">
-                    {r.runs} {r.runs === 1 ? 'Runde' : 'Runden'} · {Math.round(r.accuracy * 100)} % richtig · Σ {r.total.toLocaleString('de-DE')}
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="font-display text-xl font-bold text-white">{r.best.toLocaleString('de-DE')}</div>
-                  <div className="text-[10px] uppercase tracking-wider text-slate-500">Bestwert</div>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+      {regularUserId && status === 'ready' && (
+        <div className="card flex items-center justify-between gap-3 !py-3 text-sm" aria-live="polite">
+          <span className="text-slate-400">Dein Platz in dieser Kategorie</span>
+          <span className="font-display font-semibold text-white">
+            {myRank ? `#${myRank.rank.toLocaleString('de-DE')} · ${(byTotal ? myRank.total_points : myRank.best_score).toLocaleString('de-DE')} ${byTotal ? 'Punkte' : 'Bestwert'}` : 'Noch nicht gewertet'}
+          </span>
+        </div>
       )}
+
+      {content}
     </div>
   );
 }

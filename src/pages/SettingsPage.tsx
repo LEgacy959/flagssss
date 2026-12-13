@@ -108,7 +108,7 @@ export default function SettingsPage() {
 
       <Section icon={<Trash2 size={20} />} title="Lokale Daten">
         <p className="text-sm text-slate-400">
-          Löscht Profil, Fortschritt, Verlauf, Bestenliste und Einstellungen auf diesem Gerät. Das kann nicht rückgängig gemacht werden.
+          Löscht Profil, Fortschritt, Verlauf und Einstellungen auf diesem Gerät. Das kann nicht rückgängig gemacht werden.
         </p>
         {confirming ? (
           <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4" role="alertdialog" aria-label="Zurücksetzen bestätigen">
