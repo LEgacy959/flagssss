@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
+    "@vercel/analytics": "^2.0.1",
     "framer-motion": "^11.11.0",
     "imagescript": "4.3.0",
     "lucide-react": "^0.454.0",
