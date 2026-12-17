@@ -1,7 +1,45 @@
 import type { Continent, Country } from '../data/countries';
 import type { Difficulty } from '../lib/storage';
 import type { GameConfig, ModeId, Question } from '../lib/game.ts';
+import { nowMs, OnlineCall, recordOnlineTiming } from '../lib/onlineTiming';
 import { supabase } from '../lib/supabase';
+
+/** Upper bound for one answer or question request; the server allows 10 s for the flag download. */
+const REQUEST_TIMEOUT_MS = 15_000;
+const RETRY_DELAY_MS = 300;
+
+/** Calls an Edge Function and records round-trip and server time. */
+async function invokeTimed(call: OnlineCall, body: Record<string, unknown>, timeout?: number) {
+  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
+  const started = nowMs();
+  const result = await supabase.functions.invoke(call, timeout ? { body, timeout } : { body });
+  recordOnlineTiming(call, nowMs() - started, result.response?.headers.get('server-timing'), !result.error);
+  return result;
+}
+
+/** Network failures, timeouts and 5xx answers may be retried; 4xx answers are final. */
+export function isRetryableError(error: unknown): boolean {
+  if (!isRecord(error)) return false;
+  if (error.name === 'FunctionsFetchError' || error.name === 'FunctionsRelayError') return true;
+  const response = error.context;
+  return error.name === 'FunctionsHttpError' && response instanceof Response && response.status >= 500;
+}
+
+/**
+ * Runs an idempotent request with one retry after transient failures. Only for run-answer (the same
+ * input for the same index returns the stored result) and run-next (re-issuing the current question
+ * keeps its server start time).
+ */
+async function withRetry<T>(request: () => Promise<T>, retries: number): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await request();
+    } catch (error) {
+      if (attempt >= retries || !isRetryableError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    }
+  }
+}
 
 export interface OnlineRunTicket {
   sessionId: string;
@@ -166,19 +204,30 @@ function parseTicket(value: unknown): OnlineRunTicket {
 }
 
 export async function startOnlineRun(config: GameConfig, clientRunId: string): Promise<OnlineRunTicket> {
-  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
-  const { data, error } = await supabase.functions.invoke('run-start', { body: { config, clientRunId } });
+  const { data, error } = await invokeTimed('run-start', { config, clientRunId });
   if (error) throw error;
   return parseTicket(data);
 }
 
-export async function submitOnlineAnswer(sessionId: string, index: number, guessType: 'text' | 'choice' | 'skip', guess: string | null): Promise<OnlineAnswerResult> {
-  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
-  const { data, error } = await supabase.functions.invoke('run-answer', { body: { sessionId, index, guessType, guess } });
-  if (error) {
-    await throwIfRunOver(error);
-    throw error;
-  }
+/**
+ * Sends an answer. Transient failures are retried once with the identical input, which the server
+ * treats as the same answer; a retry can therefore never record a second, different answer.
+ */
+export async function submitOnlineAnswer(
+  sessionId: string,
+  index: number,
+  guessType: 'text' | 'choice' | 'skip',
+  guess: string | null,
+  retries = 1,
+): Promise<OnlineAnswerResult> {
+  const data = await withRetry(async () => {
+    const result = await invokeTimed('run-answer', { sessionId, index, guessType, guess }, REQUEST_TIMEOUT_MS);
+    if (result.error) {
+      await throwIfRunOver(result.error);
+      throw result.error;
+    }
+    return result.data as unknown;
+  }, retries);
   if (
     !isRecord(data) ||
     !Number.isInteger(data.index) ||
@@ -207,8 +256,7 @@ export async function submitOnlineAnswer(sessionId: string, index: number, guess
 }
 
 export async function useOnlineHint(sessionId: string, index: number, maxHints: number): Promise<OnlineHintResult> {
-  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
-  const { data, error } = await supabase.functions.invoke('run-hint', { body: { sessionId, index, maxHints } });
+  const { data, error } = await invokeTimed('run-hint', { sessionId, index, maxHints }, REQUEST_TIMEOUT_MS);
   if (error) throw error;
   if (
     !isRecord(data)
@@ -220,13 +268,16 @@ export async function useOnlineHint(sessionId: string, index: number, maxHints: 
   return { hintCount: data.hintCount as number, hint: { de: data.hint.de, en: data.hint.en } };
 }
 
-export async function markOnlineQuestionReady(sessionId: string, index: number): Promise<Question> {
-  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
-  const { data, error } = await supabase.functions.invoke('run-next', { body: { sessionId, index } });
-  if (error) {
-    await throwIfRunOver(error);
-    throw error;
-  }
+/** Asks the server to issue question `index`; the server starts its answer clock for it now. */
+export async function markOnlineQuestionReady(sessionId: string, index: number, retries = 1): Promise<Question> {
+  const data = await withRetry(async () => {
+    const result = await invokeTimed('run-next', { sessionId, index }, REQUEST_TIMEOUT_MS);
+    if (result.error) {
+      await throwIfRunOver(result.error);
+      throw result.error;
+    }
+    return result.data as unknown;
+  }, retries);
   if (!isRecord(data) || data.index !== index || !('question' in data)) {
     throw new Error('Der Server hat die nächste Frage nicht bestätigt.');
   }
@@ -240,8 +291,7 @@ export interface OnlineRunSubmission {
 }
 
 export async function submitOnlineRun(sessionId: string): Promise<OnlineRunSubmission> {
-  if (!supabase) throw new Error('Online-Funktionen sind nicht eingerichtet.');
-  const { data, error } = await supabase.functions.invoke('run-submit', { body: { sessionId } });
+  const { data, error } = await invokeTimed('run-submit', { sessionId });
   if (error) throw error;
   if (!isRecord(data) || data.verified !== true || !isRecord(data.result) || typeof data.result.score !== 'number') {
     throw new Error('Der Server konnte das Spielergebnis nicht verifizieren.');

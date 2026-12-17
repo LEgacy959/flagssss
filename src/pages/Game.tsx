@@ -9,6 +9,8 @@ import { isAccountXpConfig } from '../lib/accountXp';
 import type { AccountProgress } from '../lib/accountProgress';
 import { ACHIEVEMENTS, rankFor } from '../lib/progress';
 import { features } from '../lib/features';
+import { predictOnlineAnswer } from '../lib/onlineAnswerPrediction';
+import { expectedOnlineMs } from '../lib/onlineTiming';
 import { supabaseConfigured } from '../lib/supabase';
 import { markOnlineQuestionReady, OnlineRunOverError, startOnlineRun, submitOnlineAnswer, submitOnlineRun, useOnlineHint as requestOnlineHint } from '../services/onlineRunService';
 import { useAccountXp } from '../context/AccountXpContext';
@@ -38,8 +40,30 @@ interface Feedback {
   correct: boolean;
   skipped: boolean;
   gained: number;
-  country: Country;
+  /** Answer country; null while an online answer is shown before the server confirmed it. */
+  country: Country | null;
   guess: string;
+  /** false: immediate online feedback (skipped or certainly wrong) still waiting for run-answer. */
+  confirmed: boolean;
+}
+
+/** An online answer as sent to run-answer. Retries resend exactly this input for the same index. */
+interface PendingAnswer {
+  index: number;
+  guessType: 'text' | 'skip';
+  guess: string | null;
+  skipped: boolean;
+  /** The answer as shown to the player. */
+  display: string;
+  question: Question;
+}
+
+/** run-next request for the question after the current one, started while the feedback is shown. */
+interface QuestionPrefetch {
+  index: number;
+  promise: Promise<Question>;
+  question: Question | null;
+  error: unknown;
 }
 
 /** Account XP of a round. Only server-verified rounds of regular accounts can reach "awarded". */
@@ -57,13 +81,33 @@ interface OnlineRun {
   status: 'starting' | 'ready' | 'failed';
   sessionId: string | null;
   total: number | null;
+  /** An answer or hint request is in flight. */
   pending: boolean;
   error: string | null;
+  /** Settles when the answer in flight is resolved; the run is submitted only afterwards. */
+  inFlight: Promise<void> | null;
+  /** Answer whose request failed; it can only be sent again unchanged. */
+  failedAnswer: PendingAnswer | null;
+  prefetch: QuestionPrefetch | null;
+  /** The player wants to advance and the next question is still loading. */
+  loadingNext: boolean;
 }
+
+/** Feedback durations, as in the local game. */
+const FEEDBACK_CORRECT_MS = 900;
+const FEEDBACK_WRONG_MS = 2000;
 
 /** The server reveals the answer country only by name; map it back for local statistics. */
 function countryFromAnswer(answer: { de: string; en: string }, fallback: Country): Country {
   return COUNTRIES.find((country) => country.de === answer.de && country.en === answer.en) ?? { ...fallback, de: answer.de, en: answer.en };
+}
+
+/** Decodes a prefetched flag in advance, so it appears without delay. */
+function preloadFlag(question: Question): void {
+  if (typeof Image === 'undefined') return;
+  const image = new Image();
+  image.src = question.country.flag;
+  void image.decode?.().catch(() => undefined);
 }
 
 export default function Game() {
@@ -99,7 +143,10 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const onlineRef = useRef<OnlineRun | null | undefined>(undefined);
   if (onlineRef.current === undefined) {
     onlineRef.current = features.accountXp && supabaseConfigured && isAccountXpConfig(config) && !authLoading && user && !user.is_anonymous
-      ? { userId: user.id, status: 'starting', sessionId: null, total: null, pending: false, error: null }
+      ? {
+          userId: user.id, status: 'starting', sessionId: null, total: null, pending: false, error: null,
+          inFlight: null, failedAnswer: null, prefetch: null, loadingNext: false,
+        }
       : null;
   }
   const online = onlineRef.current;
@@ -133,6 +180,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     locked: false,
     finished: false,
     feedback: null as Feedback | null,
+    /** Online: when the feedback of the current answer ends and the round moves on. */
+    feedbackUntil: 0,
     newBest: false,
     /** Why the server ended the round early (no lives left, time is up); shown on the result screen. */
     runOver: null as string | null,
@@ -210,10 +259,19 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
   const [input, setInput] = useState('');
   const [hl, setHl] = useState(-1);
 
+  const prefetchTimerRef = useRef<number | null>(null);
+
   const clearTimer = () => {
     if (timeoutRef.current !== null) {
       window.clearTimeout(timeoutRef.current);
       timeoutRef.current = null;
+    }
+  };
+
+  const clearPrefetchTimer = () => {
+    if (prefetchTimerRef.current !== null) {
+      window.clearTimeout(prefetchTimerRef.current);
+      prefetchTimerRef.current = null;
     }
   };
 
@@ -223,28 +281,110 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     s.finished = true;
     s.locked = true;
     clearTimer();
+    clearPrefetchTimer();
     s.phase = 'done';
     // Nothing is stored locally: progress exists only for accounts, on the server.
     play('gameover', latest.current.sound);
     if (online?.sessionId) {
-      if (accountChanged()) {
-        s.xp = { kind: 'failed', message: 'Das Konto hat sich während der Runde geändert. Es wurden keine XP gutgeschrieben.', retry: false };
-      } else if (online.total !== null ? s.answers.length === online.total : s.answers.length > 0) {
-        submitRunXp();
+      const decideXp = () => {
+        if (accountChanged()) {
+          s.xp = { kind: 'failed', message: 'Das Konto hat sich während der Runde geändert. Es wurden keine XP gutgeschrieben.', retry: false };
+        } else if (online.total !== null ? s.answers.length === online.total : s.answers.length > 0) {
+          submitRunXp();
+        } else {
+          s.xp = { kind: 'incomplete' };
+        }
+        force();
+      };
+      // An answer still in flight is resolved first: the run is submitted only after the server has it.
+      if (online.inFlight) {
+        s.xp = { kind: 'pending' };
+        void online.inFlight.then(decideXp);
       } else {
-        s.xp = { kind: 'incomplete' };
+        decideXp();
       }
     }
     force();
+  };
+
+  /** Shows question `index` that the server has issued. */
+  const showOnlineQuestion = (index: number, question: Question) => {
+    const s = g.current;
+    s.index = index;
+    s.question = question;
+    s.hintsUsed = 0;
+    s.onlineHints = [];
+    s.feedback = null;
+    s.phase = 'ask';
+    s.locked = false;
+    s.qStart = Date.now();
+    setInput('');
+    setHl(-1);
+    force();
+  };
+
+  /** Starts run-next for `index` once; later calls reuse the request unless it failed for a retryable reason. */
+  const startPrefetch = (run: OnlineRun, index: number): QuestionPrefetch | null => {
+    if (!run.sessionId || g.current.finished) return null;
+    const current = run.prefetch;
+    if (current && current.index === index && (current.error === null || current.error instanceof OnlineRunOverError)) return current;
+    // Assigned below, before either callback can run.
+    let entry: QuestionPrefetch;
+    const promise = markOnlineQuestionReady(run.sessionId, index).then(
+      (question) => {
+        entry.question = question;
+        preloadFlag(question);
+        return question;
+      },
+      (error: unknown) => {
+        entry.error = error;
+        throw error;
+      },
+    );
+    // Errors are handled when the player advances.
+    promise.catch(() => undefined);
+    entry = { index, promise, question: null, error: null };
+    run.prefetch = entry;
+    return entry;
+  };
+
+  /**
+   * Requests the next question so that it arrives about when the feedback ends. The server starts the
+   * answer clock when it issues a question, so it is not requested earlier than needed.
+   */
+  const schedulePrefetch = (run: OnlineRun) => {
+    const s = g.current;
+    const nextIndex = s.index + 1;
+    clearPrefetchTimer();
+    if (shouldFinishRound({ nextIndex, total: run.total, lives: s.lives, timeLimit: rules.timeLimit, endAt: s.endAt, now: Date.now() })) return;
+    const delay = Math.max(0, s.feedbackUntil - Date.now() - expectedOnlineMs('run-next', 500));
+    prefetchTimerRef.current = window.setTimeout(() => {
+      prefetchTimerRef.current = null;
+      const st = g.current;
+      if (!st.finished && st.index === nextIndex - 1 && st.phase === 'feedback') startPrefetch(run, nextIndex);
+    }, delay);
+  };
+
+  /** Moves on automatically when the feedback time is over. */
+  const scheduleAdvance = () => {
+    clearTimer();
+    timeoutRef.current = window.setTimeout(() => nextRef.current(), Math.max(0, g.current.feedbackUntil - Date.now()));
   };
 
   const nextQuestion = () => {
     const s = g.current;
     if (!canAdvanceQuestion(s)) return;
     if (online) {
-      if (online.pending || !online.sessionId) return;
+      // Immediate feedback not yet confirmed by the server: move on as soon as the server answers.
+      if (!s.feedback?.confirmed) {
+        s.feedbackUntil = Date.now();
+        return;
+      }
+      if (online.loadingNext || !online.sessionId) return;
       clearTimer();
-      const nextIndex = s.index + 1;
+      clearPrefetchTimer();
+      const currentIndex = s.index;
+      const nextIndex = currentIndex + 1;
       if (shouldFinishRound({ nextIndex, total: online.total, lives: s.lives, timeLimit: rules.timeLimit, endAt: s.endAt, now: Date.now() })) {
         finish();
         return;
@@ -253,27 +393,28 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
         finish();
         return;
       }
-      online.pending = true;
+      const entry = startPrefetch(online, nextIndex);
+      if (!entry) return;
+      if (entry.question) {
+        showOnlineQuestion(nextIndex, entry.question);
+        return;
+      }
+      online.loadingNext = true;
       online.error = null;
       force();
-      markOnlineQuestionReady(online.sessionId, nextIndex)
+      entry.promise
         .then((question) => {
-          online.pending = false;
-          if (s.finished) return;
-          s.index = nextIndex;
-          s.question = question;
-          s.hintsUsed = 0;
-          s.onlineHints = [];
-          s.feedback = null;
-          s.phase = 'ask';
-          s.locked = false;
-          s.qStart = Date.now();
-          setInput('');
-          setHl(-1);
-          force();
+          online.loadingNext = false;
+          if (s.finished || s.index !== currentIndex) return;
+          if (accountChanged()) {
+            finish();
+            return;
+          }
+          showOnlineQuestion(nextIndex, question);
         })
         .catch((error: unknown) => {
-          online.pending = false;
+          online.loadingNext = false;
+          if (s.finished || s.index !== currentIndex) return;
           if (error instanceof OnlineRunOverError) {
             s.runOver = error.message;
             finish();
@@ -317,10 +458,73 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     force();
   };
 
-  /** Server-side answer check: score, combo and correctness come from run-answer. */
+  /**
+   * Sends an answer to run-answer. Score, combo, lives and correctness come only from the server;
+   * the immediate feedback is replaced by the server's result.
+   */
+  const sendOnlineAnswer = (run: OnlineRun, answer: PendingAnswer) => {
+    const s = g.current;
+    if (!run.sessionId) return;
+    run.pending = true;
+    run.error = null;
+    run.failedAnswer = null;
+    const settled = submitOnlineAnswer(run.sessionId, answer.index, answer.guessType, answer.guess)
+      .then((result) => {
+        run.pending = false;
+        if (s.index !== answer.index || accountChanged()) return;
+        const country = countryFromAnswer(result.answerCountry, answer.question.country);
+        s.score = result.score;
+        s.combo = result.combo;
+        s.bestCombo = result.bestCombo;
+        // Same lives as on the server: no answer may follow the last lost life.
+        if (!result.correct && Number.isFinite(s.lives)) s.lives -= 1;
+        s.answers.push({ iso: country.iso, correct: result.correct, time: result.answerMs / 1000 });
+        // The round ended while the answer was in flight (time is up, player quit): keep the server's totals.
+        if (s.finished) {
+          force();
+          return;
+        }
+        const shown = s.phase === 'feedback' ? s.feedback : null;
+        if (result.correct) play(s.combo > 0 && s.combo % 5 === 0 ? 'combo' : 'correct', latest.current.sound, s.combo);
+        else if (!shown) play('wrong', latest.current.sound);
+        // Without immediate feedback, or when the server contradicts it, the feedback time starts now.
+        if (!shown || shown.correct !== result.correct) {
+          s.feedbackUntil = Date.now() + (result.correct ? FEEDBACK_CORRECT_MS : FEEDBACK_WRONG_MS);
+        }
+        s.feedback = { correct: result.correct, skipped: answer.skipped, gained: result.gained, country, guess: answer.display, confirmed: true };
+        s.phase = 'feedback';
+        scheduleAdvance();
+        schedulePrefetch(run);
+        force();
+      })
+      .catch((error: unknown) => {
+        run.pending = false;
+        if (s.finished || s.index !== answer.index) return;
+        if (error instanceof OnlineRunOverError) {
+          s.runOver = error.message;
+          finish();
+          return;
+        }
+        // The server may already have recorded the answer: only the same answer may be sent again.
+        clearTimer();
+        s.feedback = null;
+        s.phase = 'ask';
+        s.locked = true;
+        run.failedAnswer = answer;
+        run.error = 'Die Antwort konnte nicht übermittelt werden.';
+        force();
+      });
+    run.inFlight = settled;
+    void settled.then(() => {
+      if (run.inFlight === settled) run.inFlight = null;
+    });
+    force();
+  };
+
+  /** Online answer: immediate feedback when the outcome is certain, the server decides in any case. */
   const submitOnline = (run: OnlineRun, guess: string | null, picked?: Country) => {
     const s = g.current;
-    if (!canSubmitAnswer(s) || !s.question || !run.sessionId || run.pending) return;
+    if (!canSubmitAnswer(s) || !s.question || !run.sessionId || run.pending || run.failedAnswer) return;
     const skipped = guess === null && !picked;
     const text = (picked ? picked.de : guess ?? '').trim().slice(0, 128);
     if (!skipped && !text) return;
@@ -329,50 +533,33 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       return;
     }
     s.locked = true;
-    run.pending = true;
-    run.error = null;
-    force();
-    const index = s.index;
-    const question = s.question;
-    submitOnlineAnswer(run.sessionId, index, skipped ? 'skip' : 'text', skipped ? null : text)
-      .then((result) => {
-        run.pending = false;
-        if (s.finished || s.index !== index) return;
-        const country = countryFromAnswer(result.answerCountry, question.country);
-        s.score = result.score;
-        s.combo = result.combo;
-        s.bestCombo = result.bestCombo;
-        if (result.correct) play(s.combo > 0 && s.combo % 5 === 0 ? 'combo' : 'correct', latest.current.sound, s.combo);
-        else {
-          // Same lives as on the server: no answer may follow the last lost life.
-          if (Number.isFinite(s.lives)) s.lives -= 1;
-          play('wrong', latest.current.sound);
-        }
-        s.answers.push({ iso: country.iso, correct: result.correct, time: result.answerMs / 1000 });
-        s.feedback = {
-          correct: result.correct,
-          skipped,
-          gained: result.gained,
-          country,
-          guess: picked ? (settings.lang === 'de' ? picked.de : picked.en) : guess ?? '',
-        };
-        s.phase = 'feedback';
-        clearTimer();
-        timeoutRef.current = window.setTimeout(() => nextRef.current(), result.correct ? 900 : 2000);
-        force();
-      })
-      .catch((error: unknown) => {
-        run.pending = false;
-        if (error instanceof OnlineRunOverError) {
-          if (s.finished) return;
-          s.runOver = error.message;
-          finish();
-          return;
-        }
-        s.locked = false;
-        run.error = 'Die Antwort konnte nicht übermittelt werden. Bitte versuche es erneut.';
-        force();
-      });
+    const answer: PendingAnswer = {
+      index: s.index,
+      guessType: skipped ? 'skip' : 'text',
+      guess: skipped ? null : text,
+      skipped,
+      display: picked ? (settings.lang === 'de' ? picked.de : picked.en) : guess ?? '',
+      question: s.question,
+    };
+    // Skipped or matching no country of the flag's continent: wrong for certain, shown at once.
+    if (predictOnlineAnswer(answer.guess, s.question.country.continent, rules.exact) !== 'unknown') {
+      s.feedback = { correct: false, skipped, gained: 0, country: null, guess: answer.display, confirmed: false };
+      s.phase = 'feedback';
+      s.feedbackUntil = Date.now() + FEEDBACK_WRONG_MS;
+      play('wrong', latest.current.sound);
+    }
+    sendOnlineAnswer(run, answer);
+  };
+
+  const retryOnlineAnswer = () => {
+    const run = onlineRef.current;
+    const s = g.current;
+    if (!run?.failedAnswer || run.pending || s.finished || run.failedAnswer.index !== s.index) return;
+    if (accountChanged()) {
+      finish();
+      return;
+    }
+    sendOnlineAnswer(run, run.failedAnswer);
   };
 
   /** Server-side hint: the server counts used hints and returns the hint text. */
@@ -442,10 +629,11 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
       gained,
       country,
       guess: picked ? (settings.lang === 'de' ? picked.de : picked.en) : guess ?? '',
+      confirmed: true,
     };
     s.phase = 'feedback';
     clearTimer();
-    timeoutRef.current = window.setTimeout(nextQuestion, ok ? 900 : 2000);
+    timeoutRef.current = window.setTimeout(nextQuestion, ok ? FEEDBACK_CORRECT_MS : FEEDBACK_WRONG_MS);
     force();
   };
 
@@ -473,11 +661,17 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     return () => window.clearInterval(id);
   }, [rules.timeLimit, rules.perQuestionTime]);
 
-  useEffect(() => () => clearTimer(), []);
+  useEffect(() => () => {
+    clearTimer();
+    clearPrefetchTimer();
+  }, []);
 
   const s = g.current;
   const q = s.question;
   const options = q?.options;
+  const showSuggestions = !options && s.phase === 'ask' && !s.locked;
+  // Timer ticks re-render the round several times a second; the suggestions depend only on the input.
+  const suggestions = useMemo(() => (showSuggestions ? suggest(input, settings.lang) : []), [showSuggestions, input, settings.lang]);
 
   useEffect(() => {
     if (s.phase === 'ask' && !options) inputRef.current?.focus();
@@ -541,12 +735,16 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
     );
   }
 
-  const suggestions = !options && s.phase === 'ask' ? suggest(input, settings.lang) : [];
   const hintsLeft = rules.hints - s.hintsUsed;
   const country = q.country;
   const name = settings.lang === 'de' ? country.de : country.en;
   // Online questions do not reveal the country; the feedback carries the answer from the server.
-  const feedbackName = s.feedback ? (settings.lang === 'de' ? s.feedback.country.de : s.feedback.country.en) : name;
+  const feedbackCountry = s.feedback?.country;
+  const feedbackName = s.feedback
+    ? feedbackCountry ? (settings.lang === 'de' ? feedbackCountry.de : feedbackCountry.en) : '…'
+    : name;
+  /** Online: no further answer while one is being checked or has to be sent again. */
+  const answerBlocked = !!online && (online.pending || !!online.failedAnswer);
   const correctCount = s.answers.filter((answer) => answer.correct).length;
   const accuracy = s.answers.length ? Math.round((correctCount / s.answers.length) * 100) : 0;
   const elapsed = Math.max(0, Math.round((Date.now() - g.current.startedAt) / 1000));
@@ -670,8 +868,8 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                 )}
               </div>
               {!s.finished && (
-                <button onClick={nextQuestion} className="btn-primary mt-3" disabled={!!online?.pending}>
-                  Weiter ↵
+                <button onClick={nextQuestion} className="btn-primary mt-3" disabled={!!online?.loadingNext}>
+                  {online?.loadingNext ? 'Nächste Flagge lädt …' : 'Weiter ↵'}
                 </button>
               )}
             </motion.div>
@@ -739,7 +937,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
               <div className="mt-3 flex flex-wrap justify-between gap-2">
                 <button
                   className="btn-ghost text-sm"
-                  disabled={hintsLeft <= 0 || !!online?.pending}
+                  disabled={hintsLeft <= 0 || answerBlocked}
                   onClick={() => {
                     if (online) {
                       requestHint(online);
@@ -755,23 +953,31 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                   <Lightbulb size={16} /> Hinweis ({Math.max(0, hintsLeft)})
                 </button>
                 <div className="flex gap-2">
-                  <button className="btn-ghost text-sm" onClick={() => submit(null)} disabled={!!online?.pending}>
+                  <button className="btn-ghost text-sm" onClick={() => submit(null)} disabled={answerBlocked}>
                     <SkipForward size={16} /> Überspringen
                   </button>
                   {!options && (
-                    <button className="btn-primary text-sm" onClick={onEnter} disabled={(!input.trim() && hl < 0) || !!online?.pending}>
+                    <button className="btn-primary text-sm" onClick={onEnter} disabled={(!input.trim() && hl < 0) || answerBlocked}>
                       Prüfen ↵
                     </button>
                   )}
                 </div>
               </div>
+              {online?.pending && s.locked && (
+                <p className="mt-3 text-center text-sm text-slate-400" role="status">Antwort wird geprüft …</p>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
         {online?.error && !s.finished && (
-          <p className="w-full rounded-xl border border-rose-300/20 bg-rose-500/10 px-4 py-3 text-center text-sm text-rose-100" role="alert">
-            {online.error}
-          </p>
+          <div className="w-full rounded-xl border border-rose-300/20 bg-rose-500/10 px-4 py-3 text-center text-sm text-rose-100" role="alert">
+            <p>{online.error}</p>
+            {online.failedAnswer && (
+              <button className="btn-ghost mt-2 text-sm" onClick={retryOnlineAnswer} disabled={online.pending}>
+                <RotateCcw size={14} /> Antwort erneut senden
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -828,7 +1034,7 @@ function Run({ config, onRestart }: { config: GameConfig; onRestart: () => void 
                 <div className="text-xs text-slate-400">Persönliche Bestleistung</div>
               </div>
             </div>
-            {s.answers.length > 0 && (
+            {(s.answers.length > 0 || s.xp.kind === 'pending') && (
               <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-sm text-slate-300">
                 <RoundXp
                   xp={s.xp}
