@@ -1,6 +1,6 @@
 import { rulesFor } from '../../../src/lib/game.ts';
 import { CONTINENTS, COUNTRY_BY_ISO } from '../../../src/data/countries.ts';
-import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
+import { authenticateClaims, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
 import { ApiError, handleError, jsonResponse, readJson } from '../_shared/http.ts';
 import { parseQuestionList, parseStoredConfig } from '../_shared/game.ts';
 
@@ -9,7 +9,7 @@ Deno.serve(async (request) => {
   if (request.method !== 'POST') return jsonResponse({ error: 'Methode nicht erlaubt.' }, 405);
 
   try {
-    const { admin, user } = await authenticate(request);
+    const { admin, user } = await authenticateClaims(request);
     await enforceRateLimit(admin, user.id, 'run-hint');
     const body = await readJson(request);
     const sessionId = requireUuid(body.sessionId, 'Run-ID');

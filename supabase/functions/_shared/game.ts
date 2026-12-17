@@ -138,10 +138,43 @@ export function toPublicQuestion(question: StoredQuestion, flagData: string): Pu
   };
 }
 
+/**
+ * Flags of a warm function instance, keyed by ISO code: public images, so sharing them between
+ * users is safe. Bounded by count and size; only successful downloads are cached.
+ */
+const FLAG_CACHE_MAX_ENTRIES = 300;
+const FLAG_CACHE_MAX_CHARS = 16 * 1024 * 1024;
+const flagCache = new Map<string, string>();
+let flagCacheChars = 0;
+
+export function clearFlagCache(): void {
+  flagCache.clear();
+  flagCacheChars = 0;
+}
+
+function rememberFlag(iso: string, data: string): void {
+  if (data.length > FLAG_CACHE_MAX_CHARS) return;
+  flagCache.set(iso, data);
+  flagCacheChars += data.length;
+  while (flagCache.size > FLAG_CACHE_MAX_ENTRIES || flagCacheChars > FLAG_CACHE_MAX_CHARS) {
+    const [oldest, value] = flagCache.entries().next().value as [string, string];
+    flagCache.delete(oldest);
+    flagCacheChars -= value.length;
+  }
+}
+
 export async function flagImageData(answerIso: string): Promise<string> {
   const country = COUNTRY_BY_ISO[answerIso];
   if (!country) throw new Error('Gespeicherte Frage enthält ein ungültiges Land.');
-  const response = await fetch(country.flag, { signal: AbortSignal.timeout(10_000) });
+  const cached = flagCache.get(country.iso);
+  if (cached !== undefined) return cached;
+  const data = await downloadFlag(country.flag);
+  rememberFlag(country.iso, data);
+  return data;
+}
+
+async function downloadFlag(url: string): Promise<string> {
+  const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
   if (!response.ok || !response.headers.get('content-type')?.toLowerCase().startsWith('image/png')) {
     throw new ApiError('Die Flagge konnte nicht geladen werden.', 502);
   }

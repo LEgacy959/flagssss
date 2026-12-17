@@ -1,15 +1,17 @@
 import { verifyOnlineAnswer } from '../../../src/lib/runValidation.ts';
 import { COUNTRY_BY_ISO } from '../../../src/data/countries.ts';
-import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
-import { ApiError, handleError, jsonResponse, readJson, runOverError } from '../_shared/http.ts';
+import { authenticateClaims, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
+import { ApiError, handleError, jsonResponse, readJson, runOverError, serverTiming } from '../_shared/http.ts';
 import { parseQuestionList, parseStoredConfig, toPublicAnswerResult } from '../_shared/game.ts';
 
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') return jsonResponse({}, 200);
   if (request.method !== 'POST') return jsonResponse({ error: 'Methode nicht erlaubt.' }, 405);
 
+  const timing = serverTiming();
   try {
-    const { admin, user } = await authenticate(request);
+    const { admin, user } = await authenticateClaims(request);
+    timing.mark('auth');
     let sessionId: string;
     let index: number;
     let input: { guessType: 'text' | 'choice' | 'skip'; guess: string | null };
@@ -40,6 +42,7 @@ Deno.serve(async (request) => {
       }
       throw sessionError;
     }
+    timing.mark('context');
     const session = sessions?.[0];
     if (!session) throw new ApiError('Run-Session wurde nicht gefunden.', 404);
     if (session.status !== 'started' || new Date(session.expires_at).getTime() <= Date.now()) throw new ApiError('Run-Session ist abgelaufen.', 410);
@@ -61,7 +64,8 @@ Deno.serve(async (request) => {
         p_answer_ms: 0,
       });
       if (duplicateError) throw new ApiError('Diese Antwort wurde bereits mit anderen Daten übermittelt.', 409);
-      return jsonResponse(toPublicAnswerResult(previous, index, answerCountry));
+      timing.mark('record');
+      return jsonResponse(toPublicAnswerResult(previous, index, answerCountry), 200, timing.header());
     }
     if (index !== session.current_index) throw new ApiError('Die Antworten müssen in der richtigen Reihenfolge erfolgen.', 409);
 
@@ -110,7 +114,8 @@ Deno.serve(async (request) => {
       if (error.message.includes('index')) throw new ApiError('Diese Antwort wurde bereits übermittelt.', 409);
       throw error;
     }
-    return jsonResponse(toPublicAnswerResult(data, index, answerCountry));
+    timing.mark('record');
+    return jsonResponse(toPublicAnswerResult(data, index, answerCountry), 200, timing.header());
   } catch (error) {
     return handleError(error);
   }
