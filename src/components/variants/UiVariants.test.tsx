@@ -132,10 +132,19 @@ describe('UI variants', () => {
     const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as { icons: { src: string; sizes: string }[] };
     const linked = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*sizes="([^"]+)" href="([^"]+)"/g)].map(([, sizes, src]) => ({ sizes, src }));
     const pngSizes = new Set<string>();
+    assert.equal(linked.length, 5, 'ICO, two PNGs, SVG and the Apple touch icon');
     for (const { src, sizes } of [...linked, ...manifest.icons]) {
-      const file = readFileSync(`public${src}`);
+      const file = readFileSync(`public${src.split('?')[0]}`);
       if (sizes === 'any') {
         assert.match(file.toString('utf8'), /^<svg /);
+        continue;
+      }
+      if (src.startsWith('/favicon.ico')) {
+        // ICO directory: type 1, then one 16-byte entry per image. The SPA rewrite would hide a missing file.
+        assert.equal(file.readUInt32LE(0), 0x00010000);
+        const entries = Array.from({ length: file.readUInt16LE(4) }, (_, index) => 6 + index * 16);
+        assert.equal(entries.map((entry) => `${file[entry]}x${file[entry + 1]}`).join(' '), sizes);
+        for (const entry of entries) assert.ok(file.readUInt32LE(entry + 12) + file.readUInt32LE(entry + 8) <= file.length);
         continue;
       }
       // PNG header: width and height are big-endian integers at bytes 16 and 20.
