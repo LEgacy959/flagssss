@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, describe, it } from 'node:test';
 import { act, createElement, Fragment } from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -105,11 +106,44 @@ describe('UI variants', () => {
         for (const target of NAV_TARGETS) assert.ok(links.has(target), `variant ${variant} links to ${target}`);
         assert.equal(attributes.get('data-ui'), String(variant));
         assert.ok(renderer.root.findAll((node) => node.props['aria-label'] === 'Hauptnavigation').length > 0);
+        const homeLogo = renderer.root.findAll((node) => node.type === 'a' && node.props['aria-label'] === 'Flagmania Startseite')[0];
+        assert.equal(homeLogo.findByType('img').props.src, '/brand/flagmania-horizontal.svg');
       } finally {
         act(() => renderer.unmount());
       }
     });
   }
+
+  it('shows the shield logo on the account page', async () => {
+    storage.setItem('flagmania:ui-variant', '1');
+    const renderer = await renderApp({ enabled: true, path: '/auth' });
+    try {
+      await waitFor(renderer, 'Dein Flagmania-Konto');
+      const shields = renderer.root.findAllByType('img').filter((image) => image.props.src === '/brand/flagmania-shield.svg');
+      assert.ok(shields.length > 0);
+      for (const shield of shields) assert.equal(shield.props.alt, 'FLAGMANIA');
+    } finally {
+      act(() => renderer.unmount());
+    }
+  });
+
+  it('links brand icons that exist in the declared size', () => {
+    const html = readFileSync('index.html', 'utf8');
+    const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8')) as { icons: { src: string; sizes: string }[] };
+    const linked = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]*sizes="([^"]+)" href="([^"]+)"/g)].map(([, sizes, src]) => ({ sizes, src }));
+    const pngSizes = new Set<string>();
+    for (const { src, sizes } of [...linked, ...manifest.icons]) {
+      const file = readFileSync(`public${src}`);
+      if (sizes === 'any') {
+        assert.match(file.toString('utf8'), /^<svg /);
+        continue;
+      }
+      // PNG header: width and height are big-endian integers at bytes 16 and 20.
+      assert.equal(`${file.readUInt32BE(16)}x${file.readUInt32BE(20)}`, sizes, src);
+      pngSizes.add(sizes);
+    }
+    assert.deepEqual([...pngSizes].sort(), ['16x16', '180x180', '192x192', '32x32', '512x512']);
+  });
 
   it('switches variants from the settings page without a reload and remembers the choice', async () => {
     storage.setItem('flagmania:ui-variant', '1');

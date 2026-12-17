@@ -1,7 +1,8 @@
 import { FormEvent, useState } from 'react';
-import { ArrowLeft, KeyRound, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, KeyRound, Mail } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { authErrorMessage } from '../lib/authErrors';
+import { BrandLogo } from '../components/BrandLogo';
 import { useAuth } from '../context/AuthContext';
 
 type AuthMode = 'login' | 'signup' | 'forgot' | 'reset';
@@ -82,15 +83,14 @@ export default function AuthPage() {
   return (
     <div className="mx-auto grid min-h-[65vh] max-w-5xl items-center gap-8 lg:grid-cols-[1fr_0.85fr]">
       <section className="hidden lg:block">
-        <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl border border-sky-200/10 bg-sky-200/[0.07] text-sky-200">
-          <ShieldCheck size={26} />
-        </div>
+        <BrandLogo variant="shield" alt="FLAGMANIA" className="mb-8 h-56 xl:h-64" />
         <p className="eyebrow">Dein Flagmania-Konto</p>
         <h1 className="mt-3 max-w-lg font-display text-4xl font-semibold tracking-tight text-white xl:text-5xl">Dein Fortschritt. Überall dabei.</h1>
         <p className="mt-5 max-w-lg text-base leading-7 text-slate-400">Synchronisiere dein Profil und verifizierte Spielergebnisse geräteübergreifend. Gastspiele und lokale Statistiken bleiben weiterhin verfügbar.</p>
       </section>
 
       <section className="card mx-auto w-full max-w-md p-5 sm:p-7">
+        <BrandLogo variant="shield" alt="FLAGMANIA" className="mx-auto mb-4 h-28 lg:hidden" />
         <Link to="/" className="mb-6 inline-flex min-h-10 items-center gap-2 text-sm text-slate-400 transition hover:text-white">
           <ArrowLeft size={16} /> Zurück
         </Link>

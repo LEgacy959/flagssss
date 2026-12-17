@@ -2,7 +2,7 @@ import { NavLink, Outlet, Link } from 'react-router-dom';
 import { BarChart3, BookOpen, Cloud, Home, LogIn, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
 import { Progress } from './ui';
-import { BrandMark } from './BrandMark';
+import { BrandLogo } from './BrandLogo';
 import { useAuth } from '../context/AuthContext';
 import { DuelNotificationPopup, useDuelNotifications } from './DuelNotifications';
 import { useAccountXp } from '../context/AccountXpContext';
@@ -21,11 +21,8 @@ const links = [
 
 export function Logo() {
   return (
-    <Link to="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Flagmania Startseite">
-      <BrandMark className="h-9 w-9 shadow-lg shadow-indigo-950/30 transition-transform duration-200 group-hover:-rotate-6" />
-      <span className="font-display text-lg font-bold tracking-tight text-white sm:text-xl">
-        Flag<span className="bg-gradient-to-r from-neon-violet to-neon-cyan bg-clip-text text-transparent">mania</span>
-      </span>
+    <Link to="/" className="flex shrink-0 items-center transition-opacity duration-200 hover:opacity-85" aria-label="Flagmania Startseite">
+      <BrandLogo variant="horizontal" className="h-9" />
     </Link>
   );
 }

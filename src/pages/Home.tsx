@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAccountXp, useProgressProfile } from '../context/AccountXpContext';
 import { accountProgress, accountXpLabel } from '../lib/accountXp';
 import { useStore } from '../store/StoreContext';
+import { BrandLogo } from '../components/BrandLogo';
 import { FlagThumb } from '../components/FlagImage';
 import { Empty, Progress, StatTile } from '../components/ui';
 
@@ -90,6 +91,7 @@ export default function Home() {
             </div>
           ))}
         </div>
+        <BrandLogo variant="shield" className="pointer-events-none absolute right-12 top-1/2 hidden h-72 -translate-y-1/2 xl:block" />
 
         <div className="max-w-2xl">
           <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-indigo-200/15 bg-indigo-200/[0.06] px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-indigo-100">
