@@ -1,6 +1,6 @@
 import { verifyOnlineAnswer } from '../../../src/lib/runValidation.ts';
 import { COUNTRY_BY_ISO } from '../../../src/data/countries.ts';
-import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
+import { authenticateClaims, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
 import { ApiError, handleError, jsonResponse, readJson, runOverError, serverTiming } from '../_shared/http.ts';
 import { parseQuestionList, parseStoredConfig, toPublicAnswerResult } from '../_shared/game.ts';
 
@@ -10,7 +10,7 @@ Deno.serve(async (request) => {
 
   const timing = serverTiming();
   try {
-    const { admin, user } = await authenticate(request);
+    const { admin, user } = await authenticateClaims(request);
     timing.mark('auth');
     let sessionId: string;
     let index: number;

@@ -1,4 +1,4 @@
-import { authenticate, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
+import { authenticateClaims, enforceRateLimit, requireUuid } from '../_shared/auth.ts';
 import { ApiError, handleError, jsonResponse, readJson, runOverError, serverTiming } from '../_shared/http.ts';
 import { flagImageData, parseQuestionList, toPublicQuestion } from '../_shared/game.ts';
 
@@ -8,7 +8,7 @@ Deno.serve(async (request) => {
 
   const timing = serverTiming();
   try {
-    const { admin, user } = await authenticate(request);
+    const { admin, user } = await authenticateClaims(request);
     timing.mark('auth');
     await enforceRateLimit(admin, user.id, 'run-next');
     timing.mark('limit');
