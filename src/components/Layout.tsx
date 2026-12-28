@@ -1,5 +1,5 @@
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { BarChart3, BookOpen, Cloud, Home, LogIn, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
+import { BarChart3, BookOpen, Cloud, Globe2, Home, LogIn, Play, Settings, Swords, Trophy, Users } from 'lucide-react';
 import { useStore } from '../store/StoreContext';
 import { Progress } from './ui';
 import { BrandLogo } from './BrandLogo';
@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { DuelNotificationPopup, useDuelNotifications } from './DuelNotifications';
 import { useAccountXp } from '../context/AccountXpContext';
 import { accountXpLabel } from '../lib/accountXp';
+import { useGeoAccess } from './geo/useGeoAccess';
 
 const links = [
   { to: '/', label: 'Start', icon: Home, end: true },
@@ -18,6 +19,14 @@ const links = [
   { to: '/duels', label: 'Duelle', icon: Swords },
   { to: '/settings', label: 'Einstellungen', icon: Settings },
 ];
+
+/** Geo Challenge entry, shown to members only. Hiding it is not the protection: every Geo RPC checks access. */
+export const GEO_LINK: (typeof links)[number] = { to: '/geo', label: 'Geo', icon: Globe2, end: false };
+
+export function useGeoNavVisible(): boolean {
+  const geo = useGeoAccess();
+  return geo.status === 'ready' && geo.access.member;
+}
 
 export function Logo() {
   return (
@@ -32,6 +41,8 @@ export function Layout() {
   const { user, session, enabled } = useAuth();
   const notifications = useDuelNotifications(user && !user.is_anonymous ? user.id : null, session?.access_token ?? null);
   const accountXp = useAccountXp();
+  const geoVisible = useGeoNavVisible();
+  const navLinks = geoVisible ? [...links.slice(0, -1), GEO_LINK, links[links.length - 1]] : links;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -39,7 +50,7 @@ export function Layout() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <Logo />
           <nav aria-label="Hauptnavigation" className="hidden items-center gap-1 xl:flex">
-            {links.map((l) => (
+            {navLinks.map((l) => (
               <NavLink
                 key={l.to}
                 to={l.to}
@@ -87,8 +98,8 @@ export function Layout() {
         Flagmania · Know the world. Guess the flag. · Flaggen von flagcdn.com
       </footer>
 
-      <nav aria-label="Mobile Navigation" className="glass fixed inset-x-0 bottom-0 z-40 grid grid-cols-8 border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] xl:hidden">
-        {links.map((l) => (
+      <nav aria-label="Mobile Navigation" className={`glass fixed inset-x-0 bottom-0 z-40 grid ${geoVisible ? 'grid-cols-9' : 'grid-cols-8'} border-x-0 border-b-0 pb-[env(safe-area-inset-bottom)] xl:hidden`}>
+        {navLinks.map((l) => (
           <NavLink
             key={l.to}
             to={l.to}

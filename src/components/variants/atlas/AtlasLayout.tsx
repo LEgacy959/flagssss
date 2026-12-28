@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ChevronRight, Cloud, Flame, LogIn, Menu, Play, X } from 'lucide-react';
-import { Logo } from '../../Layout';
+import { Logo, useGeoNavVisible } from '../../Layout';
 import { Progress } from '../../ui';
 import { DuelNotificationPopup } from '../../DuelNotifications';
 import { pageTitle, ShellLink, shellLink, ShellState, useShellState } from '../shell';
@@ -68,6 +68,7 @@ function SideLink({ link, shell }: { link: ShellLink; shell: ShellState }) {
 }
 
 function MoreSheet({ shell, onClose }: { shell: ShellState; onClose: () => void }) {
+  const more = useGeoNavVisible() ? ['/geo', ...MORE] : MORE;
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -90,7 +91,7 @@ function MoreSheet({ shell, onClose }: { shell: ShellState; onClose: () => void 
         </div>
         <AccountCard shell={shell} />
         <nav aria-label="Weitere Bereiche" className="mt-3 grid gap-1">
-          {MORE.map((to) => {
+          {more.map((to) => {
             const link = shellLink(to);
             return (
               <NavLink
@@ -115,7 +116,9 @@ export default function AtlasLayout() {
   const closeMore = useCallback(() => setMoreOpen(false), []);
   const inGame = pathname === '/game';
   const title = pageTitle(pathname);
-  const moreActive = MORE.some((to) => pathname.startsWith(to)) || pathname.startsWith('/profile') || pathname.startsWith('/auth');
+  const geoVisible = useGeoNavVisible();
+  const groups = geoVisible ? GROUPS.map((group) => (group.title === 'Gemeinschaft' ? { ...group, links: [...group.links, '/geo'] } : group)) : GROUPS;
+  const moreActive = [...MORE, ...(geoVisible ? ['/geo'] : [])].some((to) => pathname.startsWith(to)) || pathname.startsWith('/profile') || pathname.startsWith('/auth');
 
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -126,7 +129,7 @@ export default function AtlasLayout() {
           <Logo />
           <AccountCard shell={shell} />
           <nav aria-label="Hauptnavigation" className="flex-1 space-y-5">
-            {GROUPS.map((group) => (
+            {groups.map((group) => (
               <div key={group.title}>
                 <div className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{group.title}</div>
                 <div className="space-y-0.5">

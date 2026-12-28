@@ -104,6 +104,35 @@ export interface Database {
         Args: { p_action: string; p_target: string };
         Returns: string;
       };
+      // Geo Challenge (supabase/migrations/20261228120000_geo_challenge.sql). jsonb results are parsed in geoService.
+      geo_access: { Args: Record<string, never>; Returns: Json };
+      geo_invitation_create: { Args: Record<string, never>; Returns: Json };
+      geo_invitation_list: { Args: Record<string, never>; Returns: Json };
+      geo_invitation_revoke: { Args: { p_id: string }; Returns: string };
+      geo_invitation_accept: { Args: { p_token: string }; Returns: string };
+      geo_owner_members: { Args: Record<string, never>; Returns: Json };
+      geo_owner_member_action: { Args: { p_user: string; p_action: string }; Returns: string };
+      geo_owner_settings: { Args: { p_invitations_enabled: boolean; p_revoke_open: boolean }; Returns: string };
+      geo_owner_locations: { Args: Record<string, never>; Returns: Json };
+      geo_owner_location_add: {
+        Args: { p_provider: string; p_continent: string; p_lat: number; p_lng: number; p_heading: number; p_pitch: number; p_pano_ref: string };
+        Returns: string;
+      };
+      geo_owner_location_set_active: { Args: { p_id: string; p_active: boolean }; Returns: string };
+      geo_game_create: {
+        Args: { p_provider: string; p_mode: string; p_rounds: number; p_continents: string[]; p_guess_seconds: number | null; p_grace_seconds: number | null; p_request?: string | null };
+        Returns: Json;
+      };
+      geo_game_update: {
+        Args: { p_game: string; p_mode: string; p_rounds: number; p_continents: string[]; p_guess_seconds: number | null; p_grace_seconds: number | null };
+        Returns: string;
+      };
+      geo_game_join: { Args: { p_game: string }; Returns: string };
+      geo_game_action: { Args: { p_game: string; p_action: string }; Returns: string };
+      geo_game_guess: { Args: { p_game: string; p_round: number; p_lat: number; p_lng: number }; Returns: string };
+      geo_game_state: { Args: { p_game: string }; Returns: Json };
+      geo_my_games: { Args: Record<string, never>; Returns: Json };
+      geo_my_stats: { Args: Record<string, never>; Returns: Json };
       create_game_run: {
         Args: { p_user_id: string; p_client_run_id: string; p_config: Json; p_question_set: Json; p_expires_at: string };
         Returns: { id: string; question_set: Json; created_at: string; expires_at: string }[];
