@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { CalendarCheck, CalendarDays, Cloud, Flame, LogIn, Play } from 'lucide-react';
-import { Logo } from '../../Layout';
+import { Logo, useGeoNavVisible } from '../../Layout';
 import { Progress } from '../../ui';
 import { DuelNotificationPopup } from '../../DuelNotifications';
 import { useStore } from '../../../store/StoreContext';
@@ -55,6 +55,8 @@ export default function ArenaLayout() {
   const { settings } = useStore();
   const { pathname } = useLocation();
   const inGame = pathname === '/game';
+  const geoVisible = useGeoNavVisible();
+  const dockRight = geoVisible ? [...DOCK_RIGHT.slice(0, -1), '/geo', DOCK_RIGHT[DOCK_RIGHT.length - 1]] : DOCK_RIGHT;
   const today = utcDayKey();
   const { profile } = useProgressProfile();
   const dailyDone = profile.history.some((run) => run.mode === 'daily' && run.daily === today);
@@ -120,7 +122,7 @@ export default function ArenaLayout() {
           >
             <Play size={26} fill="currentColor" />
           </NavLink>
-          {DOCK_RIGHT.map((to) => <DockItem key={to} to={to} shell={shell} />)}
+          {dockRight.map((to) => <DockItem key={to} to={to} shell={shell} />)}
         </nav>
       )}
     </div>
