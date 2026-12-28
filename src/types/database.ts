@@ -133,6 +133,17 @@ export interface Database {
       geo_game_state: { Args: { p_game: string }; Returns: Json };
       geo_my_games: { Args: Record<string, never>; Returns: Json };
       geo_my_stats: { Args: Record<string, never>; Returns: Json };
+      // Geo Challenge solo mode (supabase/migrations/20261228150000_geo_solo.sql), parsed in geoSoloService.
+      geo_solo_create: {
+        Args: { p_provider: string; p_mode: string; p_rounds: number; p_continents: string[]; p_guess_seconds: number | null; p_request?: string | null };
+        Returns: Json;
+      };
+      geo_solo_guess: { Args: { p_game: string; p_round: number; p_lat: number; p_lng: number }; Returns: string };
+      geo_solo_next: { Args: { p_game: string; p_round: number }; Returns: string };
+      geo_solo_leave: { Args: { p_game: string }; Returns: string };
+      geo_solo_state: { Args: { p_game: string }; Returns: Json };
+      geo_solo_history: { Args: Record<string, never>; Returns: Json };
+      geo_solo_stats: { Args: Record<string, never>; Returns: Json };
       create_game_run: {
         Args: { p_user_id: string; p_client_run_id: string; p_config: Json; p_question_set: Json; p_expires_at: string };
         Returns: { id: string; question_set: Json; created_at: string; expires_at: string }[];

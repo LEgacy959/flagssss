@@ -68,6 +68,15 @@ export function validateGeoSettings(settings: GeoSettings): string | null {
   return null;
 }
 
+/**
+ * Solo rules: the same settings without a grace period, and only the round presets, so that high scores stay
+ * comparable per game length.
+ */
+export function validateSoloSettings(settings: GeoSettings): string | null {
+  if (!(ROUND_PRESETS as readonly number[]).includes(settings.rounds)) return 'Die Rundenzahl muss 3, 5, 10, 15 oder 25 sein.';
+  return validateGeoSettings({ ...settings, graceSeconds: null });
+}
+
 /** Toggles one continent, keeping the canonical order. */
 export function toggleContinent(selected: GeoContinent[], continent: GeoContinent): GeoContinent[] {
   const next = new Set(selected);
@@ -142,6 +151,16 @@ export function formatCountdown(ms: number | null): string {
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
+}
+
+/** Total length of a game, e.g. "4 min 5 s" or "1 h 2 min". */
+export function formatDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return `${numberFormat.format(hours)} h ${minutes} min`;
+  if (minutes > 0) return `${minutes} min ${seconds % 60} s`;
+  return `${seconds} s`;
 }
 
 /**

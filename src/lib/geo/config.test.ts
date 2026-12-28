@@ -1,14 +1,29 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  DEFAULT_GEO_SETTINGS, GEO_CONTINENTS, clockOffset, formatCountdown, formatDistance, formatPoints, remainingMs,
-  secondsLabel, toggleContinent, validateGeoSettings, wrapLongitude,
+  DEFAULT_GEO_SETTINGS, GEO_CONTINENTS, clockOffset, formatCountdown, formatDistance, formatDuration, formatPoints, remainingMs,
+  secondsLabel, toggleContinent, validateGeoSettings, validateSoloSettings, wrapLongitude,
 } from './config.ts';
 import type { GeoSettings } from './config.ts';
 
 const valid: GeoSettings = { mode: 'nmpz', rounds: 5, continents: ['EU'], guessSeconds: 60, graceSeconds: 15 };
 
 describe('Geo Challenge settings', () => {
+  it('limits solo games to the round presets and ignores the grace period', () => {
+    for (const rounds of [3, 5, 10, 15, 25]) assert.equal(validateSoloSettings({ ...valid, rounds, graceSeconds: null }), null);
+    for (const rounds of [0, 1, 7, 26, Number.NaN]) assert.match(validateSoloSettings({ ...valid, rounds })!, /3, 5, 10, 15 oder 25/);
+    assert.equal(validateSoloSettings({ ...valid, graceSeconds: 20 }), null);
+    assert.match(validateSoloSettings({ ...valid, continents: [] })!, /mindestens einen Kontinent/);
+    assert.match(validateSoloSettings({ ...valid, guessSeconds: 45 })!, /Ratezeit/);
+  });
+
+  it('formats the length of a game', () => {
+    assert.equal(formatDuration(0), '0 s');
+    assert.equal(formatDuration(59.4), '59 s');
+    assert.equal(formatDuration(245), '4 min 5 s');
+    assert.equal(formatDuration(3_725), '1 h 2 min');
+  });
+
   it('accepts every documented option and rejects everything else', () => {
     assert.equal(validateGeoSettings(DEFAULT_GEO_SETTINGS), null);
     for (const mode of ['move', 'no_move', 'nmpz'] as const) assert.equal(validateGeoSettings({ ...valid, mode }), null);

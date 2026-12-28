@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import {
   GEO_CONTINENTS, GEO_MODES, GRACE_SECONDS, GUESS_SECONDS, MAX_ROUNDS, MIN_ROUNDS, ROUND_PRESETS,
-  graceLabel, secondsLabel, toggleContinent, validateGeoSettings,
+  graceLabel, secondsLabel, toggleContinent, validateGeoSettings, validateSoloSettings,
 } from '../../lib/geo/config';
 import type { GeoSettings } from '../../lib/geo/config';
 
@@ -10,10 +10,13 @@ const chip = (active: boolean) =>
     active ? 'border-sky-300/40 bg-sky-300/[0.12] text-white' : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:bg-white/[0.06]'
   }`;
 
-/** Lobby rules. The server validates the same constraints; this form only prevents obviously invalid requests. */
-export function GeoSettingsForm({ value, onChange, disabled = false }: { value: GeoSettings; onChange: (next: GeoSettings) => void; disabled?: boolean }) {
+/**
+ * Game rules. The server validates the same constraints; this form only prevents obviously invalid requests.
+ * solo: without the grace period (there is no second player) and with the round presets only.
+ */
+export function GeoSettingsForm({ value, onChange, disabled = false, solo = false }: { value: GeoSettings; onChange: (next: GeoSettings) => void; disabled?: boolean; solo?: boolean }) {
   const id = useId();
-  const error = validateGeoSettings(value);
+  const error = solo ? validateSoloSettings(value) : validateGeoSettings(value);
   const set = (patch: Partial<GeoSettings>) => onChange({ ...value, ...patch });
   const allSelected = value.continents.length === GEO_CONTINENTS.length;
 
@@ -45,18 +48,22 @@ export function GeoSettingsForm({ value, onChange, disabled = false }: { value: 
               {rounds}
             </button>
           ))}
-          <label htmlFor={`${id}-rounds`} className="ml-1 text-sm text-slate-400">Eigene Zahl</label>
-          <input
-            id={`${id}-rounds`}
-            type="number"
-            inputMode="numeric"
-            min={MIN_ROUNDS}
-            max={MAX_ROUNDS}
-            className="input w-20"
-            value={value.rounds}
-            onChange={(event) => set({ rounds: Math.trunc(Number(event.target.value)) })}
-          />
-          <span className="text-xs text-slate-500">({MIN_ROUNDS}–{MAX_ROUNDS})</span>
+          {!solo && (
+            <>
+              <label htmlFor={`${id}-rounds`} className="ml-1 text-sm text-slate-400">Eigene Zahl</label>
+              <input
+                id={`${id}-rounds`}
+                type="number"
+                inputMode="numeric"
+                min={MIN_ROUNDS}
+                max={MAX_ROUNDS}
+                className="input w-20"
+                value={value.rounds}
+                onChange={(event) => set({ rounds: Math.trunc(Number(event.target.value)) })}
+              />
+              <span className="text-xs text-slate-500">({MIN_ROUNDS}–{MAX_ROUNDS})</span>
+            </>
+          )}
         </div>
       </fieldset>
 
@@ -91,19 +98,21 @@ export function GeoSettingsForm({ value, onChange, disabled = false }: { value: 
             {GUESS_SECONDS.map((seconds) => <option key={seconds ?? 'none'} value={seconds ?? 'none'}>{secondsLabel(seconds)}</option>)}
           </select>
         </div>
-        <div className="space-y-2">
-          <label htmlFor={`${id}-grace`} className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">Zeit nach dem ersten Tipp</label>
-          <select
-            id={`${id}-grace`}
-            className="input w-full"
-            disabled={disabled}
-            value={value.graceSeconds ?? 'none'}
-            onChange={(event) => set({ graceSeconds: event.target.value === 'none' ? null : Number(event.target.value) })}
-          >
-            {GRACE_SECONDS.map((seconds) => <option key={seconds ?? 'none'} value={seconds ?? 'none'}>{graceLabel(seconds)}</option>)}
-          </select>
-          <p className="text-xs text-slate-500">Sobald ein Spieler tippt, bleibt dem anderen höchstens diese Zeit. Die reguläre Zeit wird dadurch nie verlängert.</p>
-        </div>
+        {!solo && (
+          <div className="space-y-2">
+            <label htmlFor={`${id}-grace`} className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-400">Zeit nach dem ersten Tipp</label>
+            <select
+              id={`${id}-grace`}
+              className="input w-full"
+              disabled={disabled}
+              value={value.graceSeconds ?? 'none'}
+              onChange={(event) => set({ graceSeconds: event.target.value === 'none' ? null : Number(event.target.value) })}
+            >
+              {GRACE_SECONDS.map((seconds) => <option key={seconds ?? 'none'} value={seconds ?? 'none'}>{graceLabel(seconds)}</option>)}
+            </select>
+            <p className="text-xs text-slate-500">Sobald ein Spieler tippt, bleibt dem anderen höchstens diese Zeit. Die reguläre Zeit wird dadurch nie verlängert.</p>
+          </div>
+        )}
       </div>
 
       {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}

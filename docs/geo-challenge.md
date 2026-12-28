@@ -6,6 +6,8 @@ Geo Challenge ist ein Duell für zwei freigeschaltete Spieler: beide sehen dense
 Weltkarte, und der Server wertet nach Entfernung aus. Der Modus ist vollständig von FLAGMANIA getrennt: eigene Tabellen,
 eigene Statistiken, keine XP, keine Level, keine Änderungen an Runs, Ranglisten oder anderen Spielmodi.
 
+Der Solo-Modus ist in [geo-solo.md](geo-solo.md) beschrieben.
+
 ## 1. Architektur
 
 | Schicht | Inhalt |

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Crown, Globe2, Medal, Swords, Target, Trophy } from 'lucide-react';
+import { ArrowLeft, Crown, Globe2, Medal, Swords, Target, Trophy } from 'lucide-react';
 import { StatTile } from '../components/ui';
 import { GeoGate, errorMessage, timedSignal } from '../components/geo/GeoGate';
 import { GeoSettingsForm } from '../components/geo/GeoSettingsForm';
@@ -73,7 +73,8 @@ function GeoHub({ userId, access }: { userId: string; access: GeoAccess }) {
     <div className="mx-auto max-w-6xl space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="eyebrow">Privater Spielmodus</p>
+          <Link to="/geo" className="mb-3 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16} /> Solo oder Duell</Link>
+          <p className="eyebrow">Privater Spielmodus · Duell</p>
           <h1 className="h-title mt-2 flex items-center gap-3"><Globe2 className="text-sky-200" /> Geo Challenge</h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
             Zwei Spieler, derselbe Ort, eine Weltkarte: Wer näher tippt, holt mehr Punkte. Geo Challenge hat eigene Statistiken

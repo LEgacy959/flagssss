@@ -3,6 +3,8 @@
 Betrifft `supabase/migrations/20261228120000_geo_challenge.sql`. Stand der Prüfung: 28.12.2026, **nicht angewendet**.
 Jeder Schritt in Produktion braucht eine eigene, ausdrückliche Freigabe (`CLAUDE.md`, Abschnitt 11).
 
+Ist zusätzlich der Solo-Modus installiert, gelten für Prüfzahlen und Rollback-Reihenfolge die Hinweise in [geo-solo.md](geo-solo.md).
+
 ## Nicht `supabase db push` verwenden
 
 Die Produktionshistorie enthält sieben Versionen (`20261210210000` bis `20261211182600`), die in `supabase/migrations/`

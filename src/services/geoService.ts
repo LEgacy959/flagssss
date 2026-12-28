@@ -131,7 +131,7 @@ export interface GeoLocationOverview {
   recent: { id: string; continent: GeoContinent; lat: number; lng: number; heading: number; panoRef: string; active: boolean }[];
 }
 
-const INVALID_RESPONSE = 'Der Server hat eine ungültige Antwort zurückgegeben.';
+export const INVALID_RESPONSE = 'Der Server hat eine ungültige Antwort zurückgegeben.';
 const STATUS_MESSAGES: Record<string, string> = {
   rate_limited: 'Zu viele Anfragen. Bitte warte einen Moment und versuche es erneut.',
   invalid: 'Die Eingabe ist ungültig.',
@@ -153,7 +153,7 @@ export class GeoActionError extends Error {
   }
 }
 
-function statusError(status: string): GeoActionError {
+export function statusError(status: string): GeoActionError {
   return new GeoActionError(STATUS_MESSAGES[status] ?? INVALID_RESPONSE, status);
 }
 
@@ -189,7 +189,7 @@ async function accountClient(userId: string) {
 type Functions = Database['public']['Functions'];
 type GeoRpc = Extract<keyof Functions, `geo_${string}`>;
 
-async function call<Name extends GeoRpc>(userId: string, name: Name, args: Functions[Name]['Args'], signal: AbortSignal): Promise<Functions[Name]['Returns']> {
+export async function call<Name extends GeoRpc>(userId: string, name: Name, args: Functions[Name]['Args'], signal: AbortSignal): Promise<Functions[Name]['Returns']> {
   const client = await accountClient(userId);
   // supabase-js overloads cannot narrow a generic function name; args and result are typed by the signature above.
   const { data, error } = await (client.rpc as (fn: string, params: unknown) => { abortSignal(s: AbortSignal): PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }> })(name, args).abortSignal(signal);
@@ -201,44 +201,44 @@ async function call<Name extends GeoRpc>(userId: string, name: Name, args: Funct
 
 type Obj = Record<string, Json | undefined>;
 
-function obj(value: unknown): Obj {
+export function obj(value: unknown): Obj {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error(INVALID_RESPONSE);
   return value as Obj;
 }
-function arr(value: unknown): Json[] {
+export function arr(value: unknown): Json[] {
   if (!Array.isArray(value)) throw new Error(INVALID_RESPONSE);
   return value;
 }
-function str(value: unknown): string {
+export function str(value: unknown): string {
   if (typeof value !== 'string') throw new Error(INVALID_RESPONSE);
   return value;
 }
-function optStr(value: unknown): string | null {
+export function optStr(value: unknown): string | null {
   return value === null || value === undefined ? null : str(value);
 }
-function num(value: unknown): number {
+export function num(value: unknown): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(INVALID_RESPONSE);
   return value;
 }
-function optNum(value: unknown): number | null {
+export function optNum(value: unknown): number | null {
   return value === null || value === undefined ? null : num(value);
 }
-function bool(value: unknown): boolean {
+export function bool(value: unknown): boolean {
   if (typeof value !== 'boolean') throw new Error(INVALID_RESPONSE);
   return value;
 }
-function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
+export function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T {
   if (typeof value !== 'string' || !allowed.includes(value as T)) throw new Error(INVALID_RESPONSE);
   return value as T;
 }
-function latLng(value: unknown): GeoLatLng {
+export function latLng(value: unknown): GeoLatLng {
   const o = obj(value);
   return { lat: num(o.lat), lng: num(o.lng) };
 }
-function statusOf(value: unknown): string {
+export function statusOf(value: unknown): string {
   return typeof value === 'string' ? value : str(obj(value).status);
 }
-function expectOk(value: unknown): void {
+export function expectOk(value: unknown): void {
   const status = statusOf(value);
   if (status !== 'ok') throw statusError(status);
 }
