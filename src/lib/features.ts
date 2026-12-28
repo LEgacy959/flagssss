@@ -6,5 +6,5 @@ export const features = {
    * Private Geo Challenge (invite-only). Off until migration 20261228120000_geo_challenge.sql is deployed and the
    * owner is bootstrapped. Only hides the UI: access is enforced by the geo_* RPCs on the server.
    */
-  geoChallenge: false,
+  geoChallenge: true,
 };
