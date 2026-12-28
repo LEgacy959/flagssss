@@ -63,6 +63,7 @@ async function setup(members = [bob, clara]) {
 }
 
 describe('Geo Challenge audit', () => {
+  // The solo mode has its own inventory in geoSolo.test.ts.
   it('keeps every geo table RLS-locked and every helper private despite Supabase default grants', async () => {
     const { db, admin } = await createGeoDb();
     try {
@@ -70,7 +71,7 @@ describe('Geo Challenge audit', () => {
         select c.relname as name, c.relrowsecurity as rls,
           (select count(*)::int from pg_policies p where p.schemaname = 'public' and p.tablename = c.relname) as policies
         from pg_class c join pg_namespace n on n.oid = c.relnamespace
-        where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'geo\\_%' order by 1`);
+        where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'geo\\_%' and c.relname not like 'geo\\_solo\\_%' order by 1`);
       assert.deepEqual(tables.map((t) => t.name), [
         'geo_action_limits', 'geo_games', 'geo_guesses', 'geo_invitations', 'geo_locations', 'geo_members', 'geo_rounds', 'geo_settings',
       ]);
@@ -88,7 +89,7 @@ describe('Geo Challenge audit', () => {
       const functions = await admin<{ name: string; signature: string; definer: boolean; config: string[] | null }>(`
         select p.proname as name, p.oid::regprocedure::text as signature, p.prosecdef as definer, p.proconfig as config
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-        where n.nspname = 'public' and p.proname like 'geo\\_%' order by 1`);
+        where n.nspname = 'public' and p.proname like 'geo\\_%' and p.proname not like 'geo\\_solo\\_%' order by 1`);
       assert.equal(functions.length, API_FUNCTIONS.length + 13, functions.map((f) => f.name).join(', '));
       for (const fn of functions) {
         assert.ok(fn.config?.some((c) => c.startsWith('search_path=')), `${fn.name} pins search_path`);
@@ -414,7 +415,11 @@ describe('Geo Challenge audit', () => {
       assert.equal((after.players as unknown[]).length, 1, 'the deleted name is gone');
       const alias = (after.results[0] as { guesses: { user_id: string }[] }).guesses.map((g) => g.user_id).find((id) => id !== owner)!;
       assert.ok(alias && alias !== bob);
-      const strip = (x: State) => JSON.stringify({ results: x.results, summary: x.summary }).split(bob).join('X').split(alias).join('X');
+      // Guesses are ordered by user ID, so the random pseudonym may sort before the owner: compare them owner first.
+      const ownerFirst = (x: State) => x.results.map((r) => ({
+        ...r, guesses: [...(r.guesses as { user_id: string }[])].sort((m, n) => Number(n.user_id === owner) - Number(m.user_id === owner)),
+      }));
+      const strip = (x: State) => JSON.stringify({ results: ownerFirst(x), summary: x.summary }).split(bob).join('X').split(alias).join('X');
       assert.equal(strip(after), strip(before), 'results and summary are unchanged apart from the pseudonym');
       const other = await state(finished[1]);
       const alias2 = (other.results[0] as { guesses: { user_id: string }[] }).guesses.map((g) => g.user_id).find((id) => id !== owner)!;

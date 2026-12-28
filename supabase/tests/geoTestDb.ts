@@ -13,7 +13,7 @@ export const USERS = {
 
 /**
  * PGlite with stub auth (auth.uid() from a session setting), the profiles table the migration needs, and the
- * Geo Challenge migration. PGlite runs a single connection: it proves grants, RLS, validation and the state
+ * Geo Challenge migrations (duel and solo). PGlite runs a single connection: it proves grants, RLS, validation and the state
  * machine, not real concurrency, the Supabase gateway or JWT handling.
  */
 export async function createGeoDb() {
@@ -32,6 +32,8 @@ export async function createGeoDb() {
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
   await db.exec(await readFile(new URL('../migrations/20261228120000_geo_challenge.sql', import.meta.url), 'utf8'));
+  // The duel suites run with the solo mode installed, which proves that it leaves duels alone.
+  await db.exec(await readFile(new URL('../migrations/20261228150000_geo_solo.sql', import.meta.url), 'utf8'));
   const names: Record<string, string> = { owner: 'olga', bob: 'bob', clara: 'clara', dora: 'dora', outsider: 'otto', anonymous: 'guest' };
   for (const [key, id] of Object.entries(USERS)) {
     await db.query('insert into auth.users (id, is_anonymous) values ($1, $2)', [id, key === 'anonymous']);

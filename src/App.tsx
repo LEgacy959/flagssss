@@ -16,6 +16,9 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const Friends = lazy(() => import('./pages/Friends'));
 const Duels = lazy(() => import('./pages/Duels'));
 const GeoChallenge = lazy(() => import('./pages/GeoChallenge'));
+const GeoMenu = lazy(() => import('./pages/GeoMenu'));
+const GeoSolo = lazy(() => import('./pages/GeoSolo'));
+const GeoSoloGame = lazy(() => import('./pages/GeoSoloGame'));
 const GeoGame = lazy(() => import('./pages/GeoGame'));
 const GeoInvite = lazy(() => import('./pages/GeoInvite'));
 const GeoAdmin = lazy(() => import('./pages/GeoAdmin'));
@@ -53,11 +56,14 @@ export default function App() {
             <Route path="/friends" element={<Page><Friends /></Page>} />
             <Route path="/duels" element={<Page><Duels /></Page>} />
             <Route path="/duels/:duelId" element={<Page><Duels /></Page>} />
-            <Route path="/geo" element={<Page><GeoChallenge /></Page>} />
+            <Route path="/geo" element={<Page><GeoMenu /></Page>} />
+            <Route path="/geo/duel" element={<Page><GeoChallenge /></Page>} />
+            <Route path="/geo/solo" element={<Page><GeoSolo /></Page>} />
             <Route path="/geo/invite" element={<Page><GeoInvite /></Page>} />
             <Route path="/geo/admin" element={<Page><GeoAdmin /></Page>} />
             {/* No Page wrapper: its transform would break the full-screen (position: fixed) play view. */}
             <Route path="/geo/game/:gameId" element={<GeoGame />} />
+            <Route path="/geo/solo/:gameId" element={<GeoSoloGame />} />
             <Route path="/auth" element={<Page><AuthPage /></Page>} />
             <Route path="/profile" element={<Page><ProfilePage /></Page>} />
             <Route path="/players/:userId" element={<Page><ProfilePage /></Page>} />
